@@ -6,12 +6,13 @@ runs them in order so a failure stops at the step that owns it.
 | Step | Script | What it does | Needs |
 | --- | --- | --- | --- |
 | 1 | `pick_clip.py` | one clip at random from `clips/manifest.json` | nothing |
-| 2 | `read_frames.py` | eight stills out of the chosen cut | ffmpeg |
-| 3 | `write_script.py` | the seven lines, checked against `docs/script-rules.md` | Gemini |
-| 4 | `make_voice.py` | Sadachbia, one request per line, one track and a timeline | Gemini |
-| 5 | `scripts/kaggle_push_bearer.py` | pushes the lip-sync kernel, waits, collects the band | Kaggle |
-| 6 | `build_plate.py` | the clip full frame, captions and credit burned in | ffmpeg |
-| 7 | `composite.py` | keys the band and lays the face in bottom right | mediapipe |
+| 2 | `check_clip.py` | refuses a clip with burned-in text | Gemini |
+| 3 | `read_frames.py` | eight stills out of the chosen cut | ffmpeg |
+| 4 | `write_script.py` | the seven lines, checked against `docs/script-rules.md` | Gemini |
+| 5 | `make_voice.py` | Sadachbia, one request per line, one track and a timeline | Gemini |
+| 6 | `scripts/kaggle_push_bearer.py` | pushes the lip-sync kernel, waits, collects the band | Kaggle |
+| 7 | `build_plate.py` | the clip full frame, captions and credit burned in | ffmpeg |
+| 8 | `composite.py` | keys the band and lays the face in bottom right | mediapipe |
 
 ## The geometry, and why these numbers
 
@@ -30,6 +31,10 @@ the TikTok UI, the same placement as the reel pk approved on 28 December.
 ## What the steps refuse
 
 - A clip whose file is missing, or a manifest with no usable clip, stops at step 1.
+- Burned-in text of any kind, its own captions, a subscribe card, a channel watermark, stops step
+  2. Those words would sit on the reel under the Nepali captions, and on the Khabar Minute
+  channel that is not a small mistake. The manifest records the verdict per clip as well, so a
+  clip only enters the pool after it was checked by eye once.
 - Fewer than four frames stops step 2: the writer cannot see the clip.
 - A script that breaks a rule gets one repair attempt, then the run fails with the faults named.
 - The word budget is hard: at most 7 words in a line and 50 in all, because Sadachbia speaks about

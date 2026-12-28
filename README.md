@@ -88,17 +88,19 @@ The workflow `.github/workflows/reaction-reel.yml` does the whole build with no 
 **Run workflow** and it:
 
 1. picks one clip at random from `clips/manifest.json` (the only clips it can pick),
-2. cuts eight still frames out of that clip so the writer can see what is on screen,
-3. writes the seven lines from `docs/script-rules.md` with Gemini, and checks them against the
+2. checks the clip for burned-in text and stops if it has any, because its captions or a
+   subscribe card would land on the reel under the Nepali ones,
+3. cuts eight still frames out of that clip so the writer can see what is on screen,
+4. writes the seven lines from `docs/script-rules.md` with Gemini, and checks them against the
    rules: seven lines, the hook opens with अम्बो बबाल, no dashes, nothing named that the frames do
    not show. A quota answer stops the run with a line saying so; it never retries past the limit,
-4. voices them on Gemini Sadachbia, one request per line, and lays them on one track,
-5. renders the face band on Kaggle (`scripts/kaggle_push_bearer.py`, the same route as the other
+5. voices them on Gemini Sadachbia, one request per line, and lays them on one track,
+6. renders the face band on Kaggle (`scripts/kaggle_push_bearer.py`, the same route as the other
    reels), which returns a 1080x960 strip at the track's own length,
-6. builds the plate: the clip full frame at 1080x1920, the credit line from the manifest on top,
+7. builds the plate: the clip full frame at 1080x1920, the credit line from the manifest on top,
    Nepali captions burned bottom left,
-7. keys the band with a per-frame person matte and lays his face in bottom right, voice only,
-8. leaves `reel.mp4` as a run artifact, and the script and the clip it picked in the run summary.
+8. keys the band with a per-frame person matte and lays his face in bottom right, voice only,
+9. leaves `reel.mp4` as a run artifact, and the script and the clip it picked in the run summary.
 
 Nothing posts by itself. The publish job runs only when the repository variable
 `REACTION_PUBLISH` is `true`, and it is off until pk has watched a reel.
@@ -107,7 +109,9 @@ Nothing posts by itself. The publish job runs only when the repository variable
 
 `clips/manifest.json` is the record of every clip the random pick may choose: the file, the dish,
 the country, the creator, the licence and its URL, what permission allows the use, the credit
-line that goes on the frame, and where the cut sits in the original. A clip downloaded with
+line that goes on the frame, where the cut sits in the original, and whether the clip carries
+burned-in text. A clip with text of its own is listed under `rejected` with the reason, not in
+the pool. A clip downloaded with
 `scripts/download_clip.py` joins the pool only once its creator's permission is on record; its
 sidecar `.json` already holds the source facts to copy across.
 

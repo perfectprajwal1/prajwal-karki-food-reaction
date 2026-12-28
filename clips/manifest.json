@@ -1,32 +1,8 @@
 {
   "version": 1,
   "credit_prefix": "Footage:  ",
-  "note": "Every clip the random pick may choose. The licence rule is script-spec.md's: CC BY, CC0 or public domain only, never share-alike or non-commercial, because these reels go out on the Khabar Minute channel and a licence problem there costs the channel. 'permission' says what allows the use, in words, and 'credit' is the line burned at the top of the frame. A clip downloaded with scripts/download_clip.py goes in here only once its creator's permission is on record; the sidecar .json from the downloader holds the source facts.",
+  "note": "Every clip the random pick may choose. The licence rule is script-spec.md's: CC BY, CC0 or public domain only, never share-alike or non-commercial, because these reels go out on the Khabar Minute channel and a licence problem there costs the channel. 'permission' says what allows the use, in words, and 'credit' is the line burned at the top of the frame. A clip downloaded with scripts/download_clip.py goes in here only once its creator's permission is on record; the sidecar .json from the downloader holds the source facts. A clip with burned-in text of any kind is out of the pool: pipeline/check_clip.py checks the chosen clip on every run and the workflow stops if it finds any, and each clip carries \"burned_in_text\" here so a clip cannot slip back in unnoticed.",
   "clips": [
-    {
-      "id": "korean-carbo-noodles",
-      "file": "clips/korean-carbo-noodles.mp4",
-      "dish": "Korean cheese carbo fire noodles with cheese balls and long cheese sticks",
-      "country": "South Korea",
-      "creator": "Mellawnie ASMR",
-      "source_url": "https://commons.wikimedia.org/wiki/File:ASMR_CHEESY_CARBO_FIRE_NOODLES,_CHEESE_BALL,_CHEESE_STICKS.webm",
-      "licence": "CC BY 3.0",
-      "licence_url": "https://creativecommons.org/licenses/by/3.0/",
-      "permission": "not needed, the licence allows reuse with credit",
-      "credit": "Mellawnie ASMR, CC BY 3.0",
-      "trim": {
-        "start": 0.0,
-        "seconds": 36.0
-      },
-      "frame": {
-        "drop_bottom_px": 110
-      },
-      "source_cut": {
-        "from_seconds": 6.0,
-        "seconds": 36.0,
-        "note": "where this cut sits inside the original file named in source_url; the repo clip is already cut, so trim.start is 0"
-      }
-    },
     {
       "id": "spicy-buldak-seafood-boil",
       "file": "clips/spicy-buldak-seafood-boil.mp4",
@@ -49,7 +25,38 @@
         "from_seconds": 250.0,
         "seconds": 36.0,
         "note": "where this cut sits inside the original file named in source_url; the repo clip is already cut, so trim.start is 0"
-      }
+      },
+      "burned_in_text": false,
+      "text_check": "checked 2026-12-28 on six frames across the cut: no burned-in text"
+    }
+  ],
+  "rejected": [
+    {
+      "id": "korean-carbo-noodles",
+      "file": "clips/korean-carbo-noodles.mp4",
+      "dish": "Korean cheese carbo fire noodles with cheese balls and long cheese sticks",
+      "country": "South Korea",
+      "creator": "Mellawnie ASMR",
+      "source_url": "https://commons.wikimedia.org/wiki/File:ASMR_CHEESY_CARBO_FIRE_NOODLES,_CHEESE_BALL,_CHEESE_STICKS.webm",
+      "licence": "CC BY 3.0",
+      "licence_url": "https://creativecommons.org/licenses/by/3.0/",
+      "permission": "not needed, the licence allows reuse with credit",
+      "credit": "Mellawnie ASMR, CC BY 3.0",
+      "trim": {
+        "start": 0.0,
+        "seconds": 36.0
+      },
+      "frame": {
+        "drop_bottom_px": 110
+      },
+      "source_cut": {
+        "from_seconds": 6.0,
+        "seconds": 36.0,
+        "note": "where this cut sits inside the original file named in source_url; the repo clip is already cut, so trim.start is 0"
+      },
+      "burned_in_text": true,
+      "text_check": "checked 2026-12-28: carries \"Please SUBSCRIBE and LIKE / And turn on the subtitles.\" across the middle of the frame and its own captions plus the Mellawnie ASMR watermark along the bottom",
+      "rejected_because": "burned-in English text and its own captions, which end up on the reel under the Nepali captions"
     }
   ]
 }

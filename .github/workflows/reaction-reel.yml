@@ -59,20 +59,25 @@ jobs:
           python3 pipeline/pick_clip.py --out out/clip.json ${CLIP:+--clip "$CLIP"} ${SEED:+--seed "$SEED"} | tee out-pick.log
           cat out/clip.json >> "$GITHUB_STEP_SUMMARY"
 
-      - name: 2. Read the clip's frames
+      - name: 2. No burned-in text on the clip
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
+        run: python3 pipeline/check_clip.py --clip-json out/clip.json
+
+      - name: 3. Read the clip's frames
         run: python3 pipeline/read_frames.py --clip-json out/clip.json --out out/frames --count 8
 
-      - name: 3. Write the seven lines
+      - name: 4. Write the seven lines
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
         run: python3 pipeline/write_script.py --clip-json out/clip.json --frames out/frames --out out/script.json
 
-      - name: 4. Voice them
+      - name: 5. Voice them
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
         run: python3 pipeline/make_voice.py --script out/script.json --out out/voice
 
-      - name: 5. Render the face band on Kaggle
+      - name: 6. Render the face band on Kaggle
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           KAGGLE_KERNEL: prajwalkarkipk/food-reaction-lipsync
@@ -81,16 +86,16 @@ jobs:
           python3 scripts/kaggle_push_bearer.py wait assets/face-red-jacket.png out/voice/voice.wav out/band \
             --max-wait-min 110 --title food-reaction-lipsync
 
-      - name: 6. The plate
+      - name: 7. The plate
         run: |
           test -f out/band/esrgan_strip_1080x960.mp4 || { echo "the band is not there, so there is no reel"; exit 1; }
           python3 pipeline/build_plate.py --clip-json out/clip.json --timeline out/voice/timeline.json --out out/plate.mp4
 
-      - name: 7. Composite the reel
+      - name: 8. Composite the reel
         run: python3 pipeline/composite.py --plate out/plate.mp4 --band out/band/esrgan_strip_1080x960.mp4 \
           --timeline out/voice/timeline.json --out out/reel.mp4
 
-      - name: 8. What the run made
+      - name: 9. What the run made
         if: always()
         run: python3 pipeline/summary.py >> "$GITHUB_STEP_SUMMARY"
 
