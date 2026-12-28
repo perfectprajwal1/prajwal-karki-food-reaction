@@ -24,6 +24,11 @@ MODEL = __import__('os').environ.get('GEMINI_TEXT_MODEL', 'gemini-2.5-flash')
 HOOK = 'अम्बो बबाल'
 DASHES = ('-', '–', '—', '―')
 MAX_LINE = 95
+# Sadachbia speaks about 1.5 words a second and the reel is about 33 seconds, so the seven lines
+# together are about 50 words. A script over budget is rewritten, then trimmed: a 78 word script
+# makes a 51 second reel, which is not the reel.
+MAX_WORDS_LINE = 7
+MAX_WORDS_TOTAL = 50
 
 
 def rules():
@@ -36,6 +41,10 @@ def rules():
 def frames_prompt(files):
     return [{'inlineData': {'mimeType': 'image/jpeg',
                             'data': base64.b64encode(f.read_bytes()).decode()}} for f in files]
+
+
+def words(text):
+    return len([w for w in (text or '').split() if any(c.isalnum() for c in w)])
 
 
 def build_prompt(clip, credit, nframes):
@@ -53,7 +62,10 @@ def build_prompt(clip, credit, nframes):
         'no dashes of any kind; Devanagari Nepali with the odd English word; '
         'the last two lines are the money joke then the closing joke; '
         'every food, every object and every action a line mentions must be visible in the frames. '
-        'Lines are spoken, not written: short, and funny rather than descriptive.'
+        'Lines are spoken, not written: short, and funny rather than descriptive. '
+        'Word budget, and it is hard: at most %d words in any one line and at most %d words '
+        'across all seven, because the voice speaks about 1.5 words a second and the reel is '
+        'about 33 seconds.' % (MAX_WORDS_LINE, MAX_WORDS_TOTAL)
         % (rules(), clip['dish'], clip['country'], clip['creator'], clip['licence'], nframes, HOOK)
     )
 
@@ -91,10 +103,45 @@ def faults(obj):
             out.append('line %d has a dash, and rule 8 forbids dashes anywhere: %s' % (i + 1, text))
         if i == 0 and not text.startswith(HOOK):
             out.append('line 1 must open with "%s": %s' % (HOOK, text))
+        if words(text) > MAX_WORDS_LINE:
+            out.append('line %d is %d words, over the %d a line can carry: %s'
+                       % (i + 1, words(text), MAX_WORDS_LINE, text))
+    total = sum(words(l.get('text') if isinstance(l, dict) else str(l)) for l in lines)
+    if total > MAX_WORDS_TOTAL:
+        out.append('the seven lines are %d words together, over the %d the reel can say'
+                   % (total, MAX_WORDS_TOTAL))
     for key in ('title', 'dish', 'country'):
         if not (obj.get(key) or '').strip():
             out.append('"%s" is missing' % key)
     return out
+
+
+def fit(obj):
+    """Last resort after the rewrite: cut the longest lines down to the budget.
+
+    It never invents a word and never touches the hook. Every cut is reported, because a
+    trimmed line is a line pk should look at.
+    """
+    lines = [{'text': (l['text'] if isinstance(l, dict) else str(l)).strip(),
+              'beat': ((l.get('beat') if isinstance(l, dict) else '') or '').strip()}
+             for l in obj['lines']]
+    cuts = 0
+    while sum(words(l['text']) for l in lines) > MAX_WORDS_TOTAL:
+        longest = max(range(1, len(lines)), key=lambda i: words(lines[i]['text']))
+        w = lines[longest]['text'].split()
+        if len(w) <= 2:
+            break
+        lines[longest]['text'] = ' '.join(w[:-1])
+        cuts += 1
+    for l in lines:
+        w = l['text'].split()
+        if len(w) > MAX_WORDS_LINE:
+            l['text'] = ' '.join(w[:MAX_WORDS_LINE])
+            cuts += 1
+    if cuts:
+        say('trimmed %d word(s) to fit the budget; every line below is what will be spoken' % cuts)
+    obj['lines'] = lines
+    return obj
 
 
 def main():
@@ -128,18 +175,25 @@ def main():
         obj = parse(text_of(gemini(MODEL, body, 'the script repair')))
         bad = faults(obj)
         if bad:
-            die('the writer could not follow the rules: %s' % '; '.join(bad), EXIT_EMPTY)
+            say('still off after the rewrite (%d faults), so the budget is enforced by trimming'
+                % len(bad))
+            obj = fit(obj)
+            bad = faults(obj)
+            if bad:
+                die('the writer could not follow the rules: %s' % '; '.join(bad), EXIT_EMPTY)
 
     obj['lines'] = [{'text': (l['text'] if isinstance(l, dict) else str(l)).strip(),
                      'beat': ((l.get('beat') if isinstance(l, dict) else '') or '').strip()}
                     for l in obj['lines']]
+    obj['words'] = {'per_line': [words(l['text']) for l in obj['lines']], 'total': total_words}
     obj['clip_id'] = clip['id']
     obj['credit'] = picked['credit']
     write_json(a.out, obj)
 
-    say('script: %s (%s, %s)' % (obj['title'], obj['dish'], obj['country']))
+    total_words = sum(words(l['text']) for l in obj['lines'])
+    say('script: %s (%s, %s), %d words over 7 lines' % (obj['title'], obj['dish'], obj['country'], total_words))
     for i, l in enumerate(obj['lines'], 1):
-        say('%d. %s' % (i, l['text']))
+        say('%d. [%dw] %s' % (i, words(l['text']), l['text']))
     print('SCRIPT_OK=' + a.out, flush=True)
 
 

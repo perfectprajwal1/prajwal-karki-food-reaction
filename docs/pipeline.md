@@ -32,6 +32,9 @@ the TikTok UI, the same placement as the reel pk approved on 28 December.
 - A clip whose file is missing, or a manifest with no usable clip, stops at step 1.
 - Fewer than four frames stops step 2: the writer cannot see the clip.
 - A script that breaks a rule gets one repair attempt, then the run fails with the faults named.
+- The word budget is hard: at most 7 words in a line and 50 in all, because Sadachbia speaks about
+  1.5 words a second and the reel is about 33 seconds. A script over it is rewritten once, then
+  trimmed to fit, and every line's word count is printed so the drift is visible.
 - A quota answer from Gemini ends the run with exit 3 and a line saying it stopped at the limit.
 - A band whose length is more than 0.35 s off the voice track stops the composite: a drifting
   mouth is worse than no reel.
