@@ -186,12 +186,12 @@ def main():
     obj['lines'] = [{'text': (l['text'] if isinstance(l, dict) else str(l)).strip(),
                      'beat': ((l.get('beat') if isinstance(l, dict) else '') or '').strip()}
                     for l in obj['lines']]
+    total_words = sum(words(l['text']) for l in obj['lines'])
     obj['words'] = {'per_line': [words(l['text']) for l in obj['lines']], 'total': total_words}
     obj['clip_id'] = clip['id']
     obj['credit'] = picked['credit']
     write_json(a.out, obj)
 
-    total_words = sum(words(l['text']) for l in obj['lines'])
     say('script: %s (%s, %s), %d words over 7 lines' % (obj['title'], obj['dish'], obj['country'], total_words))
     for i, l in enumerate(obj['lines'], 1):
         say('%d. [%dw] %s' % (i, words(l['text']), l['text']))
