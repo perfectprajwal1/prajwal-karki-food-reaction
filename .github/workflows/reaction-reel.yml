@@ -92,26 +92,7 @@ jobs:
 
       - name: 8. What the run made
         if: always()
-        run: |
-          {
-            echo "## Reaction reel"
-            echo
-            echo '```'
-            for f in out/reel.mp4 out/plate.mp4 out/band/esrgan_strip_1080x960.mp4; do
-              [ -f "$f" ] && printf '%-44s %8s KB  %ss\n' "$f" \
-                "$(( $(stat -c%s "$f") / 1024 ))" \
-                "$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f")"
-            done
-            echo '```'
-            [ -f out/script.json ] && python3 - <<'PY'
-import json
-s = json.load(open('out/script.json'))
-print('\n**%s** (%s, %s)\n' % (s['title'], s['dish'], s['country']))
-for i, l in enumerate(s['lines'], 1):
-    print('%d. %s' % (i, l['text']))
-print('\ncredit on the frame: %s' % s['credit'])
-PY
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: python3 pipeline/summary.py >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the reel
         if: always()
