@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Key the lip-sync band and lay it into the plate: face inset bottom right, background gone.
+
+    python3 pipeline/composite.py --plate out/plate.mp4 --band out/band/esrgan_strip_1080x960.mp4 \
+        --timeline out/voice/timeline.json --out out/reel.mp4
+
+The band is the 1080x960 strip the Kaggle kernel returns: his head and shoulders on a plain
+curtain. Keying is a per-frame person matte from MediaPipe's selfie segmenter, smoothed over time
+so the edge does not crawl, feathered by a pixel and a half. The matte is written as a short
+grey clip first and then used as an alpha channel, which keeps the heavy work out of ffmpeg.
+
+Geometry is the reel pk approved: the keyed cutout 360 px wide, bottom right, clear of the
+captions and above the TikTok UI. The voice track is the only sound.
+"""
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+from common import die, duration, probe, read_json, run, say
+
+OUT_W, OUT_H = 1080, 1920
+FACE_W = 360
+MARGIN_X = 36
+MARGIN_BOTTOM = 220
+FPS = 30
+
+
+def build_mask(band, mask_path, model):
+    import cv2
+    import mediapipe as mp
+    import numpy as np
+    from mediapipe.tasks.python import BaseOptions, vision
+
+    opts = vision.ImageSegmenterOptions(
+        base_options=BaseOptions(model_asset_path=str(model)), output_confidence_masks=True)
+    seg = vision.ImageSegmenter.create_from_options(opts)
+
+    bd, bw, bh = probe(band)
+    if bw == 0:
+        die('%s has no usable video stream' % band, 2)
+
+    cap = cv2.VideoCapture(str(band))
+    fps = cap.get(cv2.CAP_PROP_FPS) or 25
+    enc = subprocess.Popen(
+        ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', '%dx%d' % (bw, bh),
+         '-r', str(fps), '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16',
+         '-pix_fmt', 'gray', str(mask_path)], stdin=subprocess.PIPE)
+
+    prev = None
+    n = 0
+    while True:
+        ok, frame = cap.read()
+        if not ok:
+            break
+        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        res = seg.segment(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb))
+        m = res.confidence_masks[0].numpy_view()[:, :, 0]
+        m = cv2.resize(m, (bw, bh), interpolation=cv2.INTER_LINEAR)
+        # 0.35 .. 0.72 is the soft edge: below that it is background, above it is him
+        alpha = np.clip((m - 0.35) / 0.37, 0.0, 1.0).astype(np.float32)
+        if prev is not None:
+            alpha = 0.55 * prev + 0.45 * alpha     # the matte must not crawl frame to frame
+        prev = alpha
+        alpha = cv2.GaussianBlur(alpha, (5, 5), 1.4)
+        # the strip stops at the shoulders, and a straight cut across his chest reads as a box
+        # sitting on the plate. Fade the last 70 px out so the cutout ends in the food, not on a line.
+        fade = 70
+        ramp = np.ones((bh, 1), dtype=np.float32)
+        ramp[bh - fade:] = np.linspace(1.0, 0.0, fade, dtype=np.float32)[:, None]
+        alpha = alpha * ramp
+        enc.stdin.write((alpha * 255.0).astype(np.uint8).tobytes())
+        n += 1
+    cap.release()
+    enc.stdin.close()
+    rc = enc.wait()
+    try:
+        seg.close()
+    except Exception:
+        pass
+    if rc != 0 or n == 0:
+        die('the matte pass wrote %d frames (ffmpeg rc %s)' % (n, rc))
+    say('matte: %d frames at %dx%d from %s' % (n, bw, bh, Path(band).name))
+    return bd
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--plate', required=True)
+    ap.add_argument('--band', required=True)
+    ap.add_argument('--timeline', required=True)
+    ap.add_argument('--out', required=True)
+    ap.add_argument('--model', default=str(Path(__file__).resolve().parent.parent / 'models' / 'selfie_segmenter.tflite'))
+    ap.add_argument('--face-width', type=int, default=FACE_W)
+    a = ap.parse_args()
+
+    tl = read_json(a.timeline)
+    total = float(tl['total'])
+    voice = tl['voice']
+    for p in (a.plate, a.band, voice):
+        if not Path(p).is_file():
+            die('there is no %s' % p, 2)
+
+    pd, pw, ph = probe(a.plate)
+    if (pw, ph) != (OUT_W, OUT_H):
+        die('the plate is %dx%d, not %dx%d' % (pw, ph, OUT_W, OUT_H), 2)
+    bd, bw, bh = probe(a.band)
+    if abs(bd - total) > 0.35:
+        die('the band is %.2fs but the voice track is %.2fs, so the mouth would drift'
+            % (bd, total), 2)
+
+    mask = Path(a.out).with_suffix('.mask.mp4')
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    build_mask(a.band, mask, a.model)
+
+    face_w = a.face_width
+    face_h = int(round(bh * face_w / float(bw)))
+    x = OUT_W - face_w - MARGIN_X
+    y = OUT_H - face_h - MARGIN_BOTTOM
+
+    vf = (
+        '[1:v]scale=%d:%d:flags=lanczos,fps=%d[band];'
+        '[2:v]scale=%d:%d:flags=lanczos,format=gray,fps=%d[m];'
+        '[band][m]alphamerge,format=rgba[cut];'
+        '[0:v][cut]overlay=%d:%d:format=auto[v]'
+        % (face_w, face_h, FPS, face_w, face_h, FPS, x, y)
+    )
+    run(['ffmpeg', '-v', 'error', '-y', '-i', a.plate, '-i', a.band, '-i', str(mask), '-i', voice,
+         '-filter_complex', vf, '-map', '[v]', '-map', '3:a',
+         '-t', '%.3f' % total, '-c:v', 'libx264', '-preset', 'slow', '-crf', '19',
+         '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', a.out])
+
+    rd, rw, rh = probe(a.out)
+    if (rw, rh) != (OUT_W, OUT_H) or abs(rd - total) > 0.5:
+        die('the reel came out %dx%d at %.2fs against %dx%d at %.2fs'
+            % (rw, rh, rd, OUT_W, OUT_H, total))
+    say('reel %s, %.2fs, face %d wide at x%d y%d, voice only'
+        % (a.out, rd, face_w, x, y))
+    print('REEL=%s' % a.out, flush=True)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -1,0 +1,4 @@
+# The reel build's own dependencies. The clip downloader's are in requirements.txt.
+numpy
+pillow
+mediapipe==1.5.0

@@ -1,0 +1,146 @@
+name: Reaction reel
+
+# Manual only, and it needs no input: press Run workflow and it picks a mukbang clip out of
+# clips/manifest.json at random, writes the seven lines from docs/script-rules.md, voices them on
+# Sadachbia, renders the face band on Kaggle, composites the reel and leaves the finished mp4 as
+# a run artifact plus a link that opens on a phone.
+#
+# It posts nothing on its own. The publish job runs only when the REACTION_PUBLISH repository
+# variable is 'true', and it is off until pk has watched the first reel.
+
+on:
+  workflow_dispatch:
+    inputs:
+      clip:
+        description: 'clip id from clips/manifest.json; leave it blank to pick at random'
+        required: false
+        default: ''
+        type: string
+      seed:
+        description: 'optional seed, to repeat an earlier random pick'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+# One build and one GPU job at a time: a second run would queue a second Kaggle session behind
+# the first, and the rule across every lane is one session at a time.
+concurrency:
+  group: reaction-reel
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 220
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          # libass needs a Devanagari face; Noto's is the one the captions are set in
+          sudo apt-get install -y fonts-noto-core
+          fc-list | grep -i 'Noto Sans Devanagari' | head -2 || { echo 'no Devanagari font'; exit 1; }
+          python3 -m pip install --user --break-system-packages -r requirements-reel.txt
+          ffmpeg -version | head -1
+          python3 -c "import mediapipe, cv2, numpy, PIL; print('mediapipe', mediapipe.__version__)"
+
+      - name: 1. Pick a clip
+        env:
+          CLIP: ${{ inputs.clip }}
+          SEED: ${{ inputs.seed }}
+        run: |
+          python3 pipeline/pick_clip.py --out out/clip.json ${CLIP:+--clip "$CLIP"} ${SEED:+--seed "$SEED"} | tee out-pick.log
+          cat out/clip.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 2. Read the clip's frames
+        run: python3 pipeline/read_frames.py --clip-json out/clip.json --out out/frames --count 8
+
+      - name: 3. Write the seven lines
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
+        run: python3 pipeline/write_script.py --clip-json out/clip.json --frames out/frames --out out/script.json
+
+      - name: 4. Voice them
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
+        run: python3 pipeline/make_voice.py --script out/script.json --out out/voice
+
+      - name: 5. Render the face band on Kaggle
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          KAGGLE_KERNEL: food-reaction-lipsync
+        run: |
+          test -f assets/face-red-jacket.png || { echo "there is no assets/face-red-jacket.png"; exit 1; }
+          python3 scripts/kaggle_push_bearer.py wait assets/face-red-jacket.png out/voice/voice.wav out/band \
+            --max-wait-min 110 --title food-reaction-lipsync
+
+      - name: 6. The plate
+        run: |
+          test -f out/band/esrgan_strip_1080x960.mp4 || { echo "the band is not there, so there is no reel"; exit 1; }
+          python3 pipeline/build_plate.py --clip-json out/clip.json --timeline out/voice/timeline.json --out out/plate.mp4
+
+      - name: 7. Composite the reel
+        run: python3 pipeline/composite.py --plate out/plate.mp4 --band out/band/esrgan_strip_1080x960.mp4 \
+          --timeline out/voice/timeline.json --out out/reel.mp4
+
+      - name: 8. What the run made
+        if: always()
+        run: |
+          {
+            echo "## Reaction reel"
+            echo
+            echo '```'
+            for f in out/reel.mp4 out/plate.mp4 out/band/esrgan_strip_1080x960.mp4; do
+              [ -f "$f" ] && printf '%-44s %8s KB  %ss\n' "$f" \
+                "$(( $(stat -c%s "$f") / 1024 ))" \
+                "$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f")"
+            done
+            echo '```'
+            [ -f out/script.json ] && python3 - <<'PY'
+import json
+s = json.load(open('out/script.json'))
+print('\n**%s** (%s, %s)\n' % (s['title'], s['dish'], s['country']))
+for i, l in enumerate(s['lines'], 1):
+    print('%d. %s' % (i, l['text']))
+print('\ncredit on the frame: %s' % s['credit'])
+PY
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the reel
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reaction-reel
+          path: |
+            out/reel.mp4
+            out/script.json
+            out/clip.json
+            out/voice/voice.wav
+          retention-days: 14
+          if-no-files-found: warn
+
+  publish:
+    # Off until pk turns it on. The variable is the switch: nothing here reads a secret or
+    # reaches a channel while it is unset.
+    needs: build
+    if: vars.REACTION_PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: reaction-reel
+          path: out
+      - name: Publish to the Khabar Minute channels
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          KM_MEDIA_TOKEN: ${{ secrets.KM_MEDIA_TOKEN }}
+        run: python3 scripts/publish_reel.py --video out/reel.mp4 --script out/script.json

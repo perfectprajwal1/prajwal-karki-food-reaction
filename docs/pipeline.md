@@ -1,0 +1,37 @@
+# The reaction reel pipeline
+
+One clip in, one 1080x1920 reel out. Every step is a script under `pipeline/`, and the workflow
+runs them in order so a failure stops at the step that owns it.
+
+| Step | Script | What it does | Needs |
+| --- | --- | --- | --- |
+| 1 | `pick_clip.py` | one clip at random from `clips/manifest.json` | nothing |
+| 2 | `read_frames.py` | eight stills out of the chosen cut | ffmpeg |
+| 3 | `write_script.py` | the seven lines, checked against `docs/script-rules.md` | Gemini |
+| 4 | `make_voice.py` | Sadachbia, one request per line, one track and a timeline | Gemini |
+| 5 | `scripts/kaggle_push_bearer.py` | pushes the lip-sync kernel, waits, collects the band | Kaggle |
+| 6 | `build_plate.py` | the clip full frame, captions and credit burned in | ffmpeg |
+| 7 | `composite.py` | keys the band and lays the face in bottom right | mediapipe |
+
+## The geometry, and why these numbers
+
+The plate is 1080x1920 and the clip fills it: a 9:16 crop of the source, taken from the full
+height minus whatever strip the manifest asks to drop (`drop_bottom_px`, for a source that burns
+its own watermark into the bottom of the frame). The credit sits at the top centre, 46 px, because
+rule 7 puts it there and never in the captions. The captions run bottom left, 58 px, inside a
+column that stops 524 px from the right edge so they can never run under the face.
+
+The face is the 1080x960 band from Kaggle, keyed per frame with MediaPipe's selfie segmenter,
+smoothed over time so the matte does not crawl, feathered 1.4 px, and faded out over its last
+70 px so the cutout ends inside the food instead of on a straight line across his chest. It is
+scaled to 360 px wide and sits at x 684, y 1380: bottom right, clear of the captions and above
+the TikTok UI, the same placement as the reel pk approved on 28 December.
+
+## What the steps refuse
+
+- A clip whose file is missing, or a manifest with no usable clip, stops at step 1.
+- Fewer than four frames stops step 2: the writer cannot see the clip.
+- A script that breaks a rule gets one repair attempt, then the run fails with the faults named.
+- A quota answer from Gemini ends the run with exit 3 and a line saying it stopped at the limit.
+- A band whose length is more than 0.35 s off the voice track stops the composite: a drifting
+  mouth is worse than no reel.

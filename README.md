@@ -81,3 +81,48 @@ and nothing hides who made the clip.
   over 50 MB. Every clip lives in the repo's history for good, so keep `clips/` to the clips
   actually used in a reel, and delete the rest when the reel is built.
 - **One link at a time.** A playlist or a whole profile is refused on purpose.
+
+## Reaction reels: one clip in, one finished reel out
+
+The workflow `.github/workflows/reaction-reel.yml` does the whole build with no input. Press
+**Run workflow** and it:
+
+1. picks one clip at random from `clips/manifest.json` (the only clips it can pick),
+2. cuts eight still frames out of that clip so the writer can see what is on screen,
+3. writes the seven lines from `docs/script-rules.md` with Gemini, and checks them against the
+   rules: seven lines, the hook opens with अम्बो बबाल, no dashes, nothing named that the frames do
+   not show. A quota answer stops the run with a line saying so; it never retries past the limit,
+4. voices them on Gemini Sadachbia, one request per line, and lays them on one track,
+5. renders the face band on Kaggle (`scripts/kaggle_push_bearer.py`, the same route as the other
+   reels), which returns a 1080x960 strip at the track's own length,
+6. builds the plate: the clip full frame at 1080x1920, the credit line from the manifest on top,
+   Nepali captions burned bottom left,
+7. keys the band with a per-frame person matte and lays his face in bottom right, voice only,
+8. leaves `reel.mp4` as a run artifact, and the script and the clip it picked in the run summary.
+
+Nothing posts by itself. The publish job runs only when the repository variable
+`REACTION_PUBLISH` is `true`, and it is off until pk has watched a reel.
+
+### Clips and the manifest
+
+`clips/manifest.json` is the record of every clip the random pick may choose: the file, the dish,
+the country, the creator, the licence and its URL, what permission allows the use, the credit
+line that goes on the frame, and where the cut sits in the original. A clip downloaded with
+`scripts/download_clip.py` joins the pool only once its creator's permission is on record; its
+sidecar `.json` already holds the source facts to copy across.
+
+The licence rule is `script-spec.md`'s: CC BY, CC0 or public domain only, never share-alike or
+non-commercial, because these reels go out on the Khabar Minute channel.
+
+### Secrets and settings
+
+| Name | What it is for |
+| --- | --- |
+| `GEMINI_KEY` | the script and the voice (free tier, stopped at the limit) |
+| `KAGGLE_API_TOKEN` | pushing the lip-sync kernel and collecting the strip |
+| `BUFFER_API_KEY` | publishing, only when `REACTION_PUBLISH` is on |
+| `KM_MEDIA_TOKEN` | publishing: writing the finished mp4 to the public km-media host |
+
+The publish step is written and off. It serves the reel from `perfectprajwal1/km-media` because
+Pages on this repo would publish the clips folder as well, and it refuses to post twice inside
+24 hours (the YouTube channel allows one upload a day).

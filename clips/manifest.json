@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "credit_prefix": "Footage:  ",
+  "note": "Every clip the random pick may choose. The licence rule is script-spec.md's: CC BY, CC0 or public domain only, never share-alike or non-commercial, because these reels go out on the Khabar Minute channel and a licence problem there costs the channel. 'permission' says what allows the use, in words, and 'credit' is the line burned at the top of the frame. A clip downloaded with scripts/download_clip.py goes in here only once its creator's permission is on record; the sidecar .json from the downloader holds the source facts.",
+  "clips": [
+    {
+      "id": "korean-carbo-noodles",
+      "file": "clips/korean-carbo-noodles.mp4",
+      "dish": "Korean cheese carbo fire noodles with cheese balls and long cheese sticks",
+      "country": "South Korea",
+      "creator": "Mellawnie ASMR",
+      "source_url": "https://commons.wikimedia.org/wiki/File:ASMR_CHEESY_CARBO_FIRE_NOODLES,_CHEESE_BALL,_CHEESE_STICKS.webm",
+      "licence": "CC BY 3.0",
+      "licence_url": "https://creativecommons.org/licenses/by/3.0/",
+      "permission": "not needed, the licence allows reuse with credit",
+      "credit": "Mellawnie ASMR, CC BY 3.0",
+      "trim": {
+        "start": 0.0,
+        "seconds": 36.0
+      },
+      "frame": {
+        "drop_bottom_px": 110
+      },
+      "source_cut": {
+        "from_seconds": 6.0,
+        "seconds": 36.0,
+        "note": "where this cut sits inside the original file named in source_url; the repo clip is already cut, so trim.start is 0"
+      }
+    },
+    {
+      "id": "spicy-buldak-seafood-boil",
+      "file": "clips/spicy-buldak-seafood-boil.mp4",
+      "dish": "4x spicy buldak seafood boil with crab, prawns, corn and noodles, three people eating it",
+      "country": "South Korea",
+      "creator": "The queens family",
+      "source_url": "https://commons.wikimedia.org/wiki/File:ONE_BITE_4X_SPICY_BULDAK_SEAFOOD_BOIL_MUKBANG_CHALLENGE!_%EB%A8%B9%EB%B0%A9.webm",
+      "licence": "CC BY 3.0",
+      "licence_url": "https://creativecommons.org/licenses/by/3.0/",
+      "permission": "not needed, the licence allows reuse with credit",
+      "credit": "The queens family, CC BY 3.0",
+      "trim": {
+        "start": 0.0,
+        "seconds": 36.0
+      },
+      "frame": {
+        "drop_bottom_px": 0
+      },
+      "source_cut": {
+        "from_seconds": 250.0,
+        "seconds": 36.0,
+        "note": "where this cut sits inside the original file named in source_url; the repo clip is already cut, so trim.start is 0"
+      }
+    }
+  ]
+}
