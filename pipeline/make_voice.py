@@ -58,7 +58,15 @@ def main():
         if d > 0.2:
             say('L%d already recorded, reusing %.2fs' % (i, d))
         else:
-            pcm = speech(line['text'])
+            try:
+                pcm = speech(line['text'])
+            except SystemExit as e:
+                # The log is not always reachable; the failure is also written next to the voice
+                # so the run summary can say which model, which voice and which line it died on.
+                write_json(out / 'voice_error.json',
+                           {'model': MODEL, 'voice': VOICE, 'line': i, 'text': line['text'],
+                            'exit': e.code if isinstance(e.code, int) else str(e.code)})
+                raise
             run(['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ar', '24000', '-ac', '1',
                  '-i', '-', str(wav)], input=pcm)
             d = duration(wav)

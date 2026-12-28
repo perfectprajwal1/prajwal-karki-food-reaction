@@ -32,6 +32,12 @@ def main():
         print('nothing was encoded')
     print('```')
 
+    err = Path('out/voice/voice_error.json')
+    if err.is_file():
+        e = json.loads(err.read_text(encoding='utf-8'))
+        print('\n**The voice step stopped at line %s** on model %s, voice %s, exit %s.\n'
+              % (e.get('line'), e.get('model'), e.get('voice'), e.get('exit')))
+
     clip = Path('out/clip.json')
     if clip.is_file():
         k = json.loads(clip.read_text(encoding='utf-8'))['clip']
