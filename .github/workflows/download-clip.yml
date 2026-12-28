@@ -1,0 +1,120 @@
+name: Download clip
+
+# Paste a TikTok or Instagram link, press Run workflow, and the clip lands in clips/.
+# Works from the GitHub app or a phone browser: Actions -> Download clip -> Run workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "TikTok or Instagram reel link"
+        required: true
+        type: string
+      folder:
+        description: "Optional subfolder inside clips/ (letters, numbers, dash only)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: download-clip
+  cancel-in-progress: false
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install yt-dlp
+        run: pip install -r requirements.txt
+
+      - name: Download the clip
+        id: download
+        env:
+          CLIP_URL: ${{ inputs.url }}
+          CLIP_FOLDER: ${{ inputs.folder }}
+        run: |
+          OUT_DIR="clips"
+          if [ -n "$CLIP_FOLDER" ]; then
+            OUT_DIR="clips/$(printf '%s' "$CLIP_FOLDER" | tr -cd 'A-Za-z0-9._-')"
+          fi
+          python scripts/download_clip.py "$CLIP_URL" --out "$OUT_DIR" --json > /tmp/clip.json
+          python - "$GITHUB_OUTPUT" <<'PY'
+          import json, sys
+          result = json.load(open("/tmp/clip.json"))
+          with open(sys.argv[1], "a", encoding="utf-8") as handle:
+              handle.write(f"file={result['file']}\n")
+              handle.write(f"duration={result['duration']}\n")
+              handle.write(f"resolution={result['resolution']}\n")
+              handle.write(f"creator={result['creator']}\n")
+          PY
+
+      - name: Show the result
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os, pathlib
+          summary = pathlib.Path(os.environ["GITHUB_STEP_SUMMARY"])
+          try:
+              result = json.load(open("/tmp/clip.json"))
+          except Exception:
+              summary.write_text("### Clip download\n\nNo result file: the download step did not finish.\n")
+              raise SystemExit(0)
+          if result.get("ok"):
+              lines = [
+                  "### Clip downloaded",
+                  "",
+                  f"- **File:** `{result['file']}`",
+                  f"- **Length:** {result['duration']} ({result['duration_seconds']} s)",
+                  f"- **Resolution:** {result['resolution']}",
+                  f"- **Size:** {result['filesize_mb']} MB",
+                  f"- **Creator:** {result['creator']}",
+                  f"- **Source:** {result['source_url']}",
+                  "",
+                  "Credit the creator. Use the clip only with their permission or with credit.",
+              ]
+          else:
+              lines = [
+                  "### Clip download failed",
+                  "",
+                  f"- **Link:** {result.get('source_url')}",
+                  f"- **Error:** {result.get('error')}",
+                  f"- **What to do:** {result.get('hint')}",
+              ]
+          summary.write_text("\n".join(lines) + "\n")
+          PY
+
+      - name: Keep the clip as a workflow artifact
+        if: steps.download.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: clip-${{ github.run_number }}
+          path: ${{ steps.download.outputs.file }}
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Save the clip in the repo
+        if: steps.download.outcome == 'success'
+        run: |
+          git config user.name "food-reaction-bot"
+          git config user.email "food-reaction-bot@users.noreply.github.com"
+          git add clips
+          if git diff --cached --quiet; then
+            echo "Nothing new to commit."
+            exit 0
+          fi
+          git commit -m "clip: ${{ steps.download.outputs.file }} (${{ steps.download.outputs.duration }}, ${{ steps.download.outputs.resolution }})"
+          git pull --rebase --autostash
+          git push
