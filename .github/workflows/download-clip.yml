@@ -40,6 +40,14 @@ jobs:
       - name: Install yt-dlp
         run: pip install -r requirements.txt
 
+      - name: Install ffmpeg
+        # Runners do not ship ffmpeg, and Instagram serves video and audio as
+        # separate streams, so without this the merge step fails.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          ffmpeg -version | head -1
+
       - name: Download the clip
         id: download
         env:

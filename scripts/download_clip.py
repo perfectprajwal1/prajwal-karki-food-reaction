@@ -116,6 +116,12 @@ def hint_for(message: str) -> str:
             "The site blocked the download from a server. This happens a lot on TikTok "
             "and Instagram; try again later, or download on the phone."
         )
+    if "ffmpeg" in low:
+        return (
+            "ffmpeg is missing on this machine, so separate video and audio cannot be joined. "
+            "The workflow installs it; on your own computer install it too (apt install ffmpeg, "
+            "or brew install ffmpeg). Until then only sites that serve one ready-made file work."
+        )
     if "unable to extract" in low or "no video formats" in low:
         return (
             "yt-dlp could not read the page, usually because the site changed or served "
@@ -186,8 +192,17 @@ def run(url: str, out_dir: Path, max_mb: int, as_json: bool) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=out_dir))
 
+    has_ffmpeg = shutil.which("ffmpeg") is not None
+    if not has_ffmpeg:
+        print(
+            "ffmpeg not found: saving the best single-file version instead of merging "
+            "video and audio. Install ffmpeg for the best quality.",
+            file=sys.stderr,
+        )
+
     options = {
-        "format": "bv*+ba/b",          # best video + best audio, else best single file
+        # best video + best audio merged when ffmpeg is there, else the best ready-made file
+        "format": "bv*+ba/b" if has_ffmpeg else "b",
         "merge_output_format": "mp4",
         "outtmpl": str(staging / "%(id)s.%(ext)s"),
         "noplaylist": True,            # one link, one clip
@@ -293,6 +308,7 @@ def run(url: str, out_dir: Path, max_mb: int, as_json: bool) -> int:
         "upload_date": upload_date,
         "source_url": url,
         "measured_with": measured.get("source", "yt-dlp metadata"),
+        "video_audio_merged": has_ffmpeg,
     }
     if as_json:
         print(json.dumps(result, indent=2))

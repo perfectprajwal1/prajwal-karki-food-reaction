@@ -32,6 +32,7 @@ Two ways to use it: a button in the browser on your phone, or the command line.
 
 ```bash
 pip install -r requirements.txt
+sudo apt install ffmpeg        # once; needed to join the best video and audio
 python scripts/download_clip.py "https://www.tiktok.com/@someone/video/1234567890"
 python scripts/download_clip.py "<link>" --json        # machine-readable result
 python scripts/download_clip.py "<link>" --out clips/batch1
