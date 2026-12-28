@@ -16,7 +16,7 @@ from pathlib import Path
 from common import (EXIT_EMPTY, ROOT, audio_of, die, duration, gemini, read_json, run, say,
                     write_json)
 
-MODEL = __import__('os').environ.get('GEMINI_TTS_MODEL', 'gemini-2.5-flash-preview-tts')
+MODEL = __import__('os').environ.get('GEMINI_TTS_MODEL') or 'gemini-2.5-flash-preview-tts'
 VOICE = __import__('os').environ.get('GEMINI_TTS_VOICE', 'Sadachbia')
 
 LEAD = 0.5      # before the first line
@@ -48,6 +48,7 @@ def main():
     if len(lines) != 7:
         die('the script has %d lines, and the voice step wants 7' % len(lines), 2)
 
+    say('voicing %d lines on %s with %s' % (len(lines), MODEL, VOICE))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     placed, t = [], LEAD

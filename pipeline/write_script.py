@@ -20,7 +20,7 @@ from pathlib import Path
 
 from common import (EXIT_EMPTY, ROOT, die, gemini, read_json, say, text_of, write_json)
 
-MODEL = __import__('os').environ.get('GEMINI_TEXT_MODEL', 'gemini-2.5-flash')
+MODEL = __import__('os').environ.get('GEMINI_TEXT_MODEL') or 'gemini-2.5-flash'
 HOOK = 'अम्बो बबाल'
 DASHES = ('-', '–', '—', '―')
 MAX_LINE = 95

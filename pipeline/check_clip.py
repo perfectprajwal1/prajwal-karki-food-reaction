@@ -28,7 +28,7 @@ from pathlib import Path
 
 from common import (EXIT_EMPTY, die, gemini, read_json, repo_path, run, say, text_of, write_json)
 
-MODEL = __import__('os').environ.get('GEMINI_TEXT_MODEL', 'gemini-2.5-flash')
+MODEL = __import__('os').environ.get('GEMINI_TEXT_MODEL') or 'gemini-2.5-flash'
 EXIT_TEXT = 5
 PROMPT = (
     'These frames are from one video clip. Look at every frame, especially the lower third and '
