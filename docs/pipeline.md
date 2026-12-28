@@ -9,7 +9,7 @@ runs them in order so a failure stops at the step that owns it.
 | 2 | `check_clip.py` | refuses a clip with burned-in text | Gemini |
 | 3 | `read_frames.py` | eight stills out of the chosen cut | ffmpeg |
 | 4 | `write_script.py` | the seven lines, checked against `docs/script-rules.md` | Gemini |
-| 5 | `make_voice.py` | Sadachbia, one request per line, one track and a timeline | Gemini |
+| 5 | `make_voice.py` | Sadachbia, one request for the whole script, split back into lines on its pauses | Gemini |
 | 6 | `scripts/kaggle_push_bearer.py` | pushes the lip-sync kernel, waits, collects the band | Kaggle |
 | 7 | `build_plate.py` | the clip full frame, captions and credit burned in | ffmpeg |
 | 8 | `composite.py` | keys the band and lays the face in bottom right | mediapipe |
@@ -43,3 +43,8 @@ the TikTok UI, the same placement as the reel pk approved on 28 December.
 - A quota answer from Gemini ends the run with exit 3 and a line saying it stopped at the limit.
 - A band whose length is more than 0.35 s off the voice track stops the composite: a drifting
   mouth is worse than no reel.
+- The voice is one request, not seven, because the free tier counts requests and seven of them
+  burned a whole day's cap on the first line. The track is split on the pauses between lines and
+  the caption timings come from that split. If the split does not find exactly seven segments it
+  stops the run with the count it got and the pauses it tried: guessing which segment is which
+  line would put the wrong caption on the picture.

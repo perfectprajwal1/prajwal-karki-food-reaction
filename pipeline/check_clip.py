@@ -75,13 +75,15 @@ def main():
             die('there is no %s' % src, 2)
         label = src.name
         if frames is None:
-            frames = Path(a.video).parent / 'reelframes'
+            # never beside the clip: the frames are scratch, and a frames folder in clips/ is how
+            # six JPEGs ended up committed once already
+            frames = Path('out') / 'reelframes'
     else:
         picked = read_json(a.clip_json)
         clip = picked['clip']
         label = clip['id']
         if frames is None:
-            frames = Path(a.clip_json).parent / 'checkframes'
+            frames = Path('out') / 'checkframes'
         src = repo_path(clip['file'])
         if not src.is_file():
             die('no clip at %s' % src, 2)
