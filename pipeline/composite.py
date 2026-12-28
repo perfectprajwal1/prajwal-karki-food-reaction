@@ -20,9 +20,13 @@ from pathlib import Path
 from common import die, duration, probe, read_json, run, say
 
 OUT_W, OUT_H = 1080, 1920
-FACE_W = 360
-MARGIN_X = 36
-MARGIN_BOTTOM = 220
+# The size pk approved on 28 December: his head 430 px wide, beanie top at y 902, the cutout
+# centred on the frame. The scale and the offset are worked out from the matte itself, so a
+# band framed slightly differently still lands the same way.
+HEAD_PX = 430        # his head, in the finished frame
+CARD_W, CARD_H = 640, 679    # the card it sits in, as approved: x 220..860, y 890..1569
+CARD_X, CARD_Y = 220, 890
+HEAD_INSET_TOP = 12  # beanie top at y 902 inside a card that starts at 890
 FPS = 30
 
 
@@ -84,6 +88,37 @@ def build_mask(band, mask_path, model):
     return bd
 
 
+def head_box(mask_path):
+    """(person top, head width, head centre) in the band's own pixels, from the matte."""
+    import cv2
+    import numpy as np
+    cap = cv2.VideoCapture(str(mask_path))
+    picks = []
+    i = 0
+    while len(picks) < 7:
+        ok, frame = cap.read()
+        if not ok:
+            break
+        if i % 5 == 0:
+            picks.append(frame[:, :, 0])
+        i += 1
+    cap.release()
+    if not picks:
+        die('the matte has no frames to measure')
+    m = np.median(np.stack(picks), axis=0)
+    rows = np.where(m.max(axis=1) > 150)[0]
+    if len(rows) < 10:
+        die('the matte found nobody in the band')
+    top = int(rows.min())
+    band_h = int(rows.max() - top)
+    head_rows = m[top:top + int(band_h * 0.45), :]
+    cols = np.where(head_rows.max(axis=0) > 150)[0]
+    if len(cols) < 10:
+        die('the matte has no head to measure')
+    left, right = int(cols.min()), int(cols.max())
+    return top, (right - left), (left + right) / 2.0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--plate', required=True)
@@ -91,7 +126,8 @@ def main():
     ap.add_argument('--timeline', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--model', default=str(Path(__file__).resolve().parent.parent / 'models' / 'selfie_segmenter.tflite'))
-    ap.add_argument('--face-width', type=int, default=FACE_W)
+    ap.add_argument('--head-width', type=int, default=HEAD_PX)
+    ap.add_argument('--card-y', type=int, default=CARD_Y)
     a = ap.parse_args()
 
     tl = read_json(a.timeline)
@@ -113,17 +149,27 @@ def main():
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     build_mask(a.band, mask, a.model)
 
-    face_w = a.face_width
-    face_h = int(round(bh * face_w / float(bw)))
-    x = OUT_W - face_w - MARGIN_X
-    y = OUT_H - face_h - MARGIN_BOTTOM
+    top, head_w, head_cx = head_box(mask)
+    s = a.head_width / float(head_w)
+    face_w = int(round(bw * s / 2.0)) * 2
+    face_h = int(round(bh * s / 2.0)) * 2
+    # the card is a window around the head, not the whole band: head 430 wide, beanie top 12 px
+    # into a 640x679 card that lands at 220,890
+    cx0 = int(round(head_cx * s - CARD_W / 2.0))
+    cy0 = int(round(top * s - HEAD_INSET_TOP))
+    cx0 = max(0, min(cx0, face_w - CARD_W))
+    cy0 = max(0, min(cy0, face_h - CARD_H))
+    x, y = CARD_X, a.card_y
+    say('head %d px wide at %d from the top of the band; card %dx%d cropped from %d,%d of the %dx%d cutout, laid at %d,%d'
+        % (head_w, top, CARD_W, CARD_H, cx0, cy0, face_w, face_h, x, y))
 
     vf = (
-        '[1:v]scale=%d:%d:flags=lanczos,fps=%d[band];'
-        '[2:v]scale=%d:%d:flags=lanczos,format=gray,fps=%d[m];'
+        '[1:v]scale=%d:%d:flags=lanczos,fps=%d,crop=%d:%d:%d:%d[band];'
+        '[2:v]scale=%d:%d:flags=lanczos,format=gray,fps=%d,crop=%d:%d:%d:%d[m];'
         '[band][m]alphamerge,format=rgba[cut];'
         '[0:v][cut]overlay=%d:%d:format=auto[v]'
-        % (face_w, face_h, FPS, face_w, face_h, FPS, x, y)
+        % (face_w, face_h, FPS, CARD_W, CARD_H, cx0, cy0,
+           face_w, face_h, FPS, CARD_W, CARD_H, cx0, cy0, x, y)
     )
     run(['ffmpeg', '-v', 'error', '-y', '-i', a.plate, '-i', a.band, '-i', str(mask), '-i', voice,
          '-filter_complex', vf, '-map', '[v]', '-map', '3:a',
@@ -134,8 +180,8 @@ def main():
     if (rw, rh) != (OUT_W, OUT_H) or abs(rd - total) > 0.5:
         die('the reel came out %dx%d at %.2fs against %dx%d at %.2fs'
             % (rw, rh, rd, OUT_W, OUT_H, total))
-    say('reel %s, %.2fs, face %d wide at x%d y%d, voice only'
-        % (a.out, rd, face_w, x, y))
+    say('reel %s, %.2fs, head %d px wide in a %dx%d card at %d,%d, voice only'
+        % (a.out, rd, a.head_width, CARD_W, CARD_H, x, y))
     print('REEL=%s' % a.out, flush=True)
 
 
