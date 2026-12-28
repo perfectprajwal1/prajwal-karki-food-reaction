@@ -115,7 +115,18 @@ def main():
     body = {'contents': [{'parts': parts}],
             'generationConfig': {'temperature': 0.1, 'responseMimeType': 'application/json'}}
     say('checking %d frames of %s for burned-in text' % (len(files), label))
-    ans = parse(text_of(gemini(MODEL, body, 'the burned-in text check')))
+    try:
+        ans = parse(text_of(gemini(MODEL, body, 'the burned-in text check')))
+    except SystemExit as e:
+        # On the source this is advice, not a gate: a quota limit or a model that will not answer
+        # must not cost a whole run. The finished frame is still checked before anything goes out,
+        # so nothing reaches a reel unseen. On --video the failure stands.
+        if a.hard or e.code not in (1, EXIT_EMPTY, 3):
+            raise
+        say('the text check could not answer (exit %s), so it is recorded as unknown and the run '
+            'carries on; the finished frame is still checked before anything goes out' % e.code)
+        print('TEXT_CHECK_UNKNOWN=%s' % label, flush=True)
+        return
 
     where = ans.get('where') or 'somewhere in frame'
     examples = ', '.join(ans.get('examples') or [])
