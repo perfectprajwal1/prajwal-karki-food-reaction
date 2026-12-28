@@ -55,10 +55,17 @@ and nothing hides who made the clip.
 ## Limits, honestly
 
 - **The sites block server downloads a lot.** TikTok and Instagram both treat a GitHub runner
-  like a robot, and it is one. Expect a share of links to fail with a 403, a bot check or
-  "login required". Instagram is the worse of the two: most public reels need a signed-in
-  session, and this downloader uses no account, so most Instagram links will fail. When a link
-  fails, retry later, or download the clip on your phone and upload it to `clips/` by hand.
+  like a robot, and it is one. Expect some links to fail with a 403, a bot check or "login
+  required", and expect that to change from week to week. In testing on 2026-12-28 one public
+  TikTok reel and one public Instagram reel both downloaded from the runner, so the route does
+  work; posts that are private, follower-only or age-restricted will not, because this
+  downloader signs in to nothing. When a link fails, retry later, or download the clip on your
+  phone and upload it to `clips/` by hand.
+- **ffmpeg is needed for the best quality, and for Instagram at all.** Instagram serves video
+  and audio as two streams that have to be joined, so without ffmpeg those links fail. The
+  workflow installs ffmpeg; on your own computer install it too, or the script falls back to
+  whatever single ready-made file the site offers (usually lower quality, and nothing at all on
+  Instagram).
 - **Quality is whatever the site serves a server.** It asks for the best video and audio
   available and merges them, but TikTok often hands a server only its 480p copy while the app
   plays a sharper one. The run page and the sidecar file state the resolution you actually got,
