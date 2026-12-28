@@ -95,7 +95,12 @@ jobs:
         run: python3 pipeline/composite.py --plate out/plate.mp4 --band out/band/esrgan_strip_1080x960.mp4 \
           --timeline out/voice/timeline.json --out out/reel.mp4
 
-      - name: 9. What the run made
+      - name: 9. No burned-in text on the finished frame
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
+        run: python3 pipeline/check_clip.py --video out/reel.mp4 --hard
+
+      - name: 10. What the run made
         if: always()
         run: python3 pipeline/summary.py >> "$GITHUB_STEP_SUMMARY"
 

@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
-"""Check the chosen clip for burned-in text before anything is built from it.
+"""Check for burned-in text: on the chosen clip, and on the finished reel.
 
-    python3 pipeline/check_clip.py --clip-json out/clip.json
+    python3 pipeline/check_clip.py --clip-json out/clip.json      # what the source carries
+    python3 pipeline/check_clip.py --video out/reel.mp4 --hard    # what the reel actually shows
+
+Two jobs, one prompt. On the source it reports what is written on the clip, which is what the
+manifest records, and a clip whose text sits outside the frame we use is allowed: the manifest
+says where the text is and what the crop leaves out. On the finished reel it is a hard gate,
+because the finished frame is the only thing that decides whether a stray letter reached the
+picture.
 
 A clip with its own captions, subtitles, a subscribe card or a channel watermark baked into the
 picture is not eligible, however good the food looks: those words end up on the finished reel
@@ -50,31 +57,54 @@ def parse(text):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--clip-json', required=True)
+    ap.add_argument('--clip-json', default='')
+    ap.add_argument('--video', default='')
+    ap.add_argument('--hard', action='store_true',
+                    help='on --video: text present stops the run instead of only reporting it')
     ap.add_argument('--frames', default='')
     a = ap.parse_args()
+    if not a.clip_json and not a.video:
+        die('give --clip-json or --video', 2)
 
-    picked = read_json(a.clip_json)
-    clip = picked['clip']
-    if clip.get('burned_in_text') is True:
-        die('%s is recorded in the manifest as carrying burned-in text, so it cannot be used'
-            % clip['id'], EXIT_TEXT)
+    label, clip = 'the reel', None
+    frames = Path(a.frames) if a.frames else None
 
-    frames = Path(a.frames) if a.frames else Path(a.clip_json).parent / 'checkframes'
-    if a.frames and sorted(frames.glob('*.jpg')):
-        files = sorted(frames.glob('*.jpg'))
+    if a.video:
+        src = Path(a.video)
+        if not src.is_file():
+            die('there is no %s' % src, 2)
+        label = src.name
+        if frames is None:
+            frames = Path(a.video).parent / 'reelframes'
     else:
-        trim = clip.get('trim') or {}
-        start = float(trim.get('start', 0.0))
-        secs = float(trim.get('seconds', 34.0))
+        picked = read_json(a.clip_json)
+        clip = picked['clip']
+        label = clip['id']
+        if frames is None:
+            frames = Path(a.clip_json).parent / 'checkframes'
         src = repo_path(clip['file'])
         if not src.is_file():
             die('no clip at %s' % src, 2)
+
+    if frames.is_dir() and sorted(frames.glob('*.jpg')):
+        files = sorted(frames.glob('*.jpg'))
+    else:
         frames.mkdir(parents=True, exist_ok=True)
         for old in frames.glob('*.jpg'):
             old.unlink()
-        run(['ffmpeg', '-v', 'error', '-y', '-ss', '%.3f' % start, '-t', '%.3f' % secs, '-i', str(src),
-             '-vf', 'fps=%.4f,scale=640:-2' % (6.0 / max(1.0, secs)), '-q:v', '3', str(frames / '%02d.jpg')])
+        if a.video:
+            d = max(1.0, float(__import__('subprocess').run(
+                ['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(src)],
+                capture_output=True, text=True).stdout.strip() or 1.0))
+            run(['ffmpeg', '-v', 'error', '-y', '-i', str(src),
+                 '-vf', 'fps=%.4f,scale=640:-2' % (6.0 / d), '-q:v', '3', str(frames / '%02d.jpg')])
+        else:
+            trim = clip.get('trim') or {}
+            start = float(trim.get('start', 0.0))
+            secs = float(trim.get('seconds', 34.0))
+            run(['ffmpeg', '-v', 'error', '-y', '-ss', '%.3f' % start, '-t', '%.3f' % secs,
+                 '-i', str(src), '-vf', 'fps=%.4f,scale=640:-2' % (6.0 / max(1.0, secs)),
+                 '-q:v', '3', str(frames / '%02d.jpg')])
         files = sorted(frames.glob('*.jpg'))
     if len(files) < 4:
         die('only %d frames to check' % len(files), 2)
@@ -84,20 +114,27 @@ def main():
         for f in files]
     body = {'contents': [{'parts': parts}],
             'generationConfig': {'temperature': 0.1, 'responseMimeType': 'application/json'}}
-    say('checking %d frames of %s for burned-in text' % (len(files), clip['id']))
+    say('checking %d frames of %s for burned-in text' % (len(files), label))
     ans = parse(text_of(gemini(MODEL, body, 'the burned-in text check')))
 
-    picked['text_check'] = ans
-    write_json(a.clip_json, picked)
+    where = ans.get('where') or 'somewhere in frame'
+    examples = ', '.join(ans.get('examples') or [])
+    write_json(str(frames.parent / ('text_check_%s.json' % ('reel' if a.video else 'clip'))), ans)
 
     if ans.get('burned_in_text'):
-        die('%s carries burned-in text (%s%s), so it is not eligible. Take it out of the pool '
-            'or cut a stretch that has none.'
-            % (clip['id'], ans.get('where') or 'somewhere in frame',
-               (': ' + ', '.join(ans.get('examples') or [])) if ans.get('examples') else ''),
-            EXIT_TEXT)
-    say('%s is clean: no burned-in text in %d frames' % (clip['id'], len(files)))
-    print('TEXT_CLEAN=' + clip['id'], flush=True)
+        if a.hard:
+            die('%s shows burned-in text (%s%s), so it does not go out'
+                % (label, where, (': ' + examples) if examples else ''), EXIT_TEXT)
+        say('%s carries burned-in text: %s%s. Allowed only if the crop we use leaves none of it '
+            'on the frame, and the reel is checked again before it can go out.'
+            % (label, where, (': ' + examples) if examples else ''))
+    else:
+        say('%s is clean: no burned-in text in %d frames' % (label, len(files)))
+
+    if a.clip_json:
+        picked['text_check'] = ans
+        write_json(a.clip_json, picked)
+    print('TEXT_CLEAN=%s' % label if not ans.get('burned_in_text') else 'TEXT_PRESENT=%s' % label, flush=True)
 
 
 if __name__ == '__main__':

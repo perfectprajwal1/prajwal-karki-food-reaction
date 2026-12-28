@@ -27,7 +27,11 @@
         "note": "where this cut sits inside the original file named in source_url; the repo clip is already cut, so trim.start is 0"
       },
       "burned_in_text": false,
-      "text_check": "checked 2026-12-28 on six frames across the cut: no burned-in text"
+      "text_check": "checked 2026-12-28 on six frames across the cut: no burned-in text",
+      "text_notes": {
+        "where_in_source": "none",
+        "crop_leaves_out": "nothing, the source carries no text"
+      }
     },
     {
       "id": "italian-macarons-asmr",
@@ -53,7 +57,43 @@
         "drop_bottom_px": 0
       },
       "burned_in_text": false,
-      "text_check": "checked 2026-12-28 on six frames across the cut, and again on six frames of the cut that went into the repo: no burned-in text"
+      "text_check": "checked 2026-12-28 on six frames across the cut, and again on six frames of the cut that went into the repo: no burned-in text",
+      "text_notes": {
+        "where_in_source": "none",
+        "crop_leaves_out": "nothing, the source carries no text"
+      }
+    },
+    {
+      "id": "korean-octopus-pork-belly",
+      "file": "clips/korean-octopus-pork-belly.mp4",
+      "dish": "short arm octopus and pork belly, eaten from foil trays with rice",
+      "country": "South Korea",
+      "creator": "Jangpa",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Jangpa's_MukBang_-_Short_arm_octopus_and_pork_belly_MukBang.webm",
+      "licence": "CC BY 3.0",
+      "licence_url": "https://creativecommons.org/licenses/by/3.0/",
+      "permission": "not needed, the licence allows reuse with credit",
+      "credit": "Jangpa, CC BY 3.0",
+      "trim": {
+        "start": 0.0,
+        "seconds": 36.0
+      },
+      "source_cut": {
+        "from_seconds": 200.0,
+        "seconds": 36.0,
+        "note": "where this cut sits inside the original named in source_url"
+      },
+      "frame": {
+        "drop_bottom_px": 0,
+        "crop_x": 0
+      },
+      "burned_in_text": false,
+      "text_notes": {
+        "where_in_source": "the channel name sits in the top right corner of the source frame",
+        "crop_leaves_out": "the 9:16 window is 405 px wide out of 1280, centred at x 437, so the corner overlay is outside it; checked on six frames across the cut and none of the text is in the window",
+        "source_is_720p": true
+      },
+      "text_check": "checked 2026-12-28: the crop carries no burned-in text, the corner overlay is outside it"
     }
   ],
   "rejected": [

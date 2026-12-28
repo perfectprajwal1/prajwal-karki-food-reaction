@@ -57,14 +57,20 @@ def ass(path, lines, credit, total):
     Path(path).write_text(head + '\n'.join(body) + '\n', encoding='utf-8')
 
 
-def crop_chain(src_w, src_h, drop_bottom):
-    """9:16 crop that keeps the full width it can, dropping the bottom strip when asked."""
+def crop_chain(src_w, src_h, drop_bottom, crop_x=0):
+    """9:16 crop that keeps the full width it can, dropping the bottom strip when asked.
+
+    crop_x shifts the window off centre, which is how a clip whose burned-in text sits in one
+    corner can still be used: the manifest records the shift and what it leaves out, and the
+    finished reel is checked again before it can go out.
+    """
     h = src_h - max(0, int(drop_bottom))
     w = int(round(h * OUT_W / float(OUT_H)))
     if w > src_w:
         w = src_w
         h = int(round(w * OUT_H / float(OUT_W)))
-    x = (src_w - w) // 2
+    x = (src_w - w) // 2 + int(crop_x)
+    x = max(0, min(x, src_w - w))
     return 'crop=%d:%d:%d:0,scale=%d:%d:flags=lanczos' % (w, h, x, OUT_W, OUT_H)
 
 
@@ -97,7 +103,8 @@ def main():
     caps = tmp / 'captions.ass'
     ass(caps, tl['lines'], picked['credit'], total)
 
-    chain = (crop_chain(w, h, (clip.get('frame') or {}).get('drop_bottom_px', 0)) +
+    frame = clip.get('frame') or {}
+    chain = (crop_chain(w, h, frame.get('drop_bottom_px', 0), frame.get('crop_x', 0)) +
              ',unsharp=5:5:0.35:5:5:0,eq=contrast=1.05:brightness=0.012:saturation=1.10'
              ',fps=%d,setsar=1,ass=%s:fontsdir=%s' % (FPS, caps, a.fontsdir))
 
