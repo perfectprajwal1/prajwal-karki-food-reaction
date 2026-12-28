@@ -59,7 +59,11 @@ jobs:
           python3 pipeline/pick_clip.py --out out/clip.json ${CLIP:+--clip "$CLIP"} ${SEED:+--seed "$SEED"} | tee out-pick.log
           cat out/clip.json >> "$GITHUB_STEP_SUMMARY"
 
-      - name: 2. No burned-in text on the clip
+      - name: 2. No burned-in text on the clip (advisory)
+        # Advisory only: a check that cannot reach Gemini, or that finds text, writes what it
+        # saw into the log and lets the run continue. The hard gate is step 9, on the
+        # finished frame, where the text would actually end up under our captions.
+        continue-on-error: true
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
           GEMINI_TEXT_MODEL: ${{ vars.GEMINI_TEXT_MODEL }}
