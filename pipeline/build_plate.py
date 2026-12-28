@@ -86,9 +86,11 @@ def main():
     d, w, h = probe(src)
     if w == 0:
         die('%s has no usable video stream' % src, 2)
-    if start + total > d + 0.5:
-        die('the cut wants %.1fs from %.1fs but %s is only %.1fs long'
-            % (total, start, src.name, d), 2)
+    loop = start + total > d + 0.5
+    if loop:
+        # The voice runs longer than the clip. Play the clip again rather than stopping short.
+        say('the cut wants %.1fs and %s is %.1fs, so the clip plays twice'
+            % (total, src.name, d))
 
     tmp = Path(a.out).parent
     tmp.mkdir(parents=True, exist_ok=True)
@@ -99,7 +101,8 @@ def main():
              ',unsharp=5:5:0.35:5:5:0,eq=contrast=1.05:brightness=0.012:saturation=1.10'
              ',fps=%d,setsar=1,ass=%s:fontsdir=%s' % (FPS, caps, a.fontsdir))
 
-    run(['ffmpeg', '-v', 'error', '-y', '-ss', '%.3f' % start, '-t', '%.3f' % (total + 0.3),
+    loopargs = ['-stream_loop', '-1'] if loop else []
+    run(['ffmpeg', '-v', 'error', '-y'] + loopargs + ['-ss', '%.3f' % start, '-t', '%.3f' % (total + 0.3),
          '-i', str(src), '-vf', chain, '-t', '%.3f' % total, '-an',
          '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p',
          '-movflags', '+faststart', a.out])

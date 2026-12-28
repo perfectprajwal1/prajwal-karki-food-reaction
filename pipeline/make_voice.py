@@ -52,11 +52,15 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     placed, t = [], LEAD
     for i, line in enumerate(lines, 1):
-        pcm = speech(line['text'])
         wav = out / ('L%d.wav' % i)
-        run(['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ar', '24000', '-ac', '1',
-             '-i', '-', str(wav)], input=pcm)
-        d = duration(wav)
+        d = duration(wav) if wav.is_file() else 0.0
+        if d > 0.2:
+            say('L%d already recorded, reusing %.2fs' % (i, d))
+        else:
+            pcm = speech(line['text'])
+            run(['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ar', '24000', '-ac', '1',
+                 '-i', '-', str(wav)], input=pcm)
+            d = duration(wav)
         if d <= 0.2:
             die('line %d came back as %.2fs of audio' % (i, d), EXIT_EMPTY)
         placed.append({'i': i, 'text': line['text'], 'beat': line.get('beat', ''),
@@ -72,7 +76,7 @@ def main():
         parts.append('[%d:a]aresample=48000,adelay=%d|%d[a%d]' % (k, ms, ms, k))
         mix.append('[a%d]' % k)
     fc = ';'.join(parts) + ';' + ''.join(mix) + \
-        ';amix=inputs=%d:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11,apad=whole_dur=%.3f,atrim=0:%.3f[a]' \
+        'amix=inputs=%d:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11,apad=whole_dur=%.3f,atrim=0:%.3f[a]' \
         % (len(placed), total, total)
     voice = out / 'voice.wav'
     cmd = ['ffmpeg', '-v', 'error', '-y']

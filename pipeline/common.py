@@ -50,7 +50,8 @@ def key():
 
 def _post(model, body):
     req = urllib.request.Request(API % model, data=json.dumps(body).encode(),
-                                 headers={'Content-Type': 'application/json'}, method='POST')
+                                 headers={'Content-Type': 'application/json',
+                                          'x-goog-api-key': key()}, method='POST')
     with urllib.request.urlopen(req, timeout=300) as r:
         return json.loads(r.read())
 
@@ -104,9 +105,17 @@ def audio_of(data):
 
 
 def run(cmd, **kw):
-    r = subprocess.run(cmd, capture_output=True, text=True, **kw)
+    # ffmpeg takes raw PCM on stdin, so bytes input must not go through text mode.
+    if isinstance(kw.get('input'), (bytes, bytearray)):
+        kw.setdefault('text', False)
+        r = subprocess.run(cmd, capture_output=True, **kw)
+    else:
+        r = subprocess.run(cmd, capture_output=True, text=True, **kw)
     if r.returncode != 0:
-        die('%s failed: %s' % (cmd[0], (r.stderr or r.stdout or '').strip()[-600:]))
+        err = r.stderr or r.stdout or ''
+        if isinstance(err, bytes):
+            err = err.decode('utf-8', 'replace')
+        die('%s failed: %s' % (cmd[0], err.strip()[-600:]))
     return r
 
 
