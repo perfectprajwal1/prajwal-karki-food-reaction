@@ -65,8 +65,9 @@ def build_prompt(clip, credit, nframes):
         'Lines are spoken, not written: short, and funny rather than descriptive. '
         'Word budget, and it is hard: at most %d words in any one line and at most %d words '
         'across all seven, because the voice speaks about 1.5 words a second and the reel is '
-        'about 33 seconds.' % (MAX_WORDS_LINE, MAX_WORDS_TOTAL)
-        % (rules(), clip['dish'], clip['country'], clip['creator'], clip['licence'], nframes, HOOK)
+        'about 33 seconds.'
+        % (rules(), clip['dish'], clip['country'], clip['creator'], clip['licence'], nframes, HOOK,
+           MAX_WORDS_LINE, MAX_WORDS_TOTAL)
     )
 
 
