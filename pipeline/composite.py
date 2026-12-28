@@ -163,17 +163,21 @@ def main():
     say('head %d px wide at %d from the top of the band; card %dx%d cropped from %d,%d of the %dx%d cutout, laid at %d,%d'
         % (head_w, top, CARD_W, CARD_H, cx0, cy0, face_w, face_h, x, y))
 
+    # the scaled band can be shorter than the approved card (a 430 px head in a 1080x960 strip
+    # comes out 618 tall against a 679 card), and cropping past the input edge is an invalid
+    # filtergraph. Pad the bottom first, in the band and the matte alike, so the crop always fits.
+    pad_h = max(face_h, CARD_H + CARD_H % 2)
     vf = (
-        '[1:v]scale=%d:%d:flags=lanczos,fps=%d,crop=%d:%d:%d:%d[band];'
-        '[2:v]scale=%d:%d:flags=lanczos,format=gray,fps=%d,crop=%d:%d:%d:%d[m];'
+        '[1:v]scale=%d:%d:flags=lanczos,pad=%d:%d:0:0,fps=%d,crop=%d:%d:%d:%d[band];'
+        '[2:v]scale=%d:%d:flags=lanczos,pad=%d:%d:0:0,format=gray,fps=%d,crop=%d:%d:%d:%d[m];'
         '[band][m]alphamerge,format=rgba[cut];'
         '[0:v][cut]overlay=%d:%d:format=auto[v]'
-        % (face_w, face_h, FPS, CARD_W, CARD_H, cx0, cy0,
-           face_w, face_h, FPS, CARD_W, CARD_H, cx0, cy0, x, y)
+        % (face_w, face_h, face_w, pad_h, FPS, CARD_W, CARD_H, cx0, cy0,
+           face_w, face_h, face_w, pad_h, FPS, CARD_W, CARD_H, cx0, cy0, x, y)
     )
     run(['ffmpeg', '-v', 'error', '-y', '-i', a.plate, '-i', a.band, '-i', str(mask), '-i', voice,
          '-filter_complex', vf, '-map', '[v]', '-map', '3:a',
-         '-t', '%.3f' % total, '-c:v', 'libx264', '-preset', 'slow', '-crf', '19',
+         '-t', '%.3f' % total, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
          '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', a.out])
 
     rd, rw, rh = probe(a.out)
