@@ -53,6 +53,38 @@ def slug(value: str | None, fallback: str) -> str:
     return text[:40].lower() or fallback
 
 
+def creator_handle(info: dict, url: str) -> str:
+    """The creator's handle, so the file name says who made the clip.
+
+    TikTok reports a numeric user id as uploader_id, so read the handle out of
+    the profile link first (creator_url, or @name in the post link), then fall
+    back to a non-numeric id, then to whatever name the site gave.
+    """
+    candidates = [
+        info.get("creator_url"),
+        info.get("uploader_url"),
+        info.get("channel_url"),
+        info.get("webpage_url"),
+        url,
+    ]
+    for candidate in candidates:
+        if not candidate:
+            continue
+        match = re.search(r"@([A-Za-z0-9._]+)", candidate)
+        if match:
+            return match.group(1)
+        host = (urlparse(candidate).hostname or "").lower()
+        if host.endswith("instagram.com"):
+            parts = [part for part in urlparse(candidate).path.split("/") if part]
+            if parts and parts[0] not in {"reel", "reels", "p", "tv", "share"}:
+                return parts[0]
+    for key in ("uploader_id", "channel", "uploader", "creator"):
+        value = info.get(key)
+        if value and not str(value).isdigit():
+            return str(value)
+    return "unknown"
+
+
 def clean_error(exc: Exception) -> str:
     text = str(exc)
     text = re.sub(r"^ERROR:\s*", "", text).strip()
@@ -197,13 +229,7 @@ def run(url: str, out_dir: Path, max_mb: int, as_json: bool) -> int:
             as_json,
         )
 
-    creator = (
-        info.get("uploader_id")
-        or info.get("channel")
-        or info.get("uploader")
-        or info.get("creator")
-        or "unknown"
-    )
+    creator = creator_handle(info, url)
     raw_date = (info.get("upload_date") or "").strip()
     if re.fullmatch(r"\d{8}", raw_date):
         upload_date = f"{raw_date[:4]}-{raw_date[4:6]}-{raw_date[6:]}"

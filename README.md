@@ -58,6 +58,10 @@ and nothing hides who made the clip.
   "login required". Instagram is the worse of the two: most public reels need a signed-in
   session, and this downloader uses no account, so most Instagram links will fail. When a link
   fails, retry later, or download the clip on your phone and upload it to `clips/` by hand.
+- **Quality is whatever the site serves a server.** It asks for the best video and audio
+  available and merges them, but TikTok often hands a server only its 480p copy while the app
+  plays a sharper one. The run page and the sidecar file state the resolution you actually got,
+  so check it before building a reel from the clip.
 - **yt-dlp goes stale.** The sites change their pages often, so the pinned version in
   `requirements.txt` will eventually stop working. When failures say "unable to extract", bump
   the pin to the current release and run again.
