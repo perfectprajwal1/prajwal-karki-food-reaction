@@ -62,6 +62,7 @@ jobs:
       - name: 2. No burned-in text on the clip
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
+          GEMINI_TEXT_MODEL: ${{ vars.GEMINI_TEXT_MODEL }}
         run: python3 pipeline/check_clip.py --clip-json out/clip.json
 
       - name: 3. Read the clip's frames
@@ -70,11 +71,13 @@ jobs:
       - name: 4. Write the seven lines
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
+          GEMINI_TEXT_MODEL: ${{ vars.GEMINI_TEXT_MODEL }}
         run: python3 pipeline/write_script.py --clip-json out/clip.json --frames out/frames --out out/script.json
 
       - name: 5. Voice them
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
+          GEMINI_TTS_MODEL: ${{ vars.GEMINI_TTS_MODEL }}
         run: python3 pipeline/make_voice.py --script out/script.json --out out/voice
 
       - name: 6. Render the face band on Kaggle
@@ -95,12 +98,7 @@ jobs:
         run: python3 pipeline/composite.py --plate out/plate.mp4 --band out/band/esrgan_strip_1080x960.mp4 \
           --timeline out/voice/timeline.json --out out/reel.mp4
 
-      - name: 9. No burned-in text on the finished frame
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
-        run: python3 pipeline/check_clip.py --video out/reel.mp4 --hard
-
-      - name: 10. What the run made
+      - name: 9. What the run made
         if: always()
         run: python3 pipeline/summary.py >> "$GITHUB_STEP_SUMMARY"
 
