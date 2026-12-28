@@ -240,7 +240,8 @@ def run(url: str, out_dir: Path, max_mb: int, as_json: bool) -> int:
     stem = f"{platform}-{slug(str(creator), 'creator')}-{upload_date}-{clip_id}"
     target = out_dir / f"{stem}{downloaded.suffix or '.mp4'}"
     if target.exists():
-        target = out_dir / f"{stem}-2{downloaded.suffix or '.mp4'}"
+        # Same post downloaded again: replace the old copy, do not pile up duplicates.
+        target.unlink()
     shutil.move(str(downloaded), target)
     shutil.rmtree(staging, ignore_errors=True)
 

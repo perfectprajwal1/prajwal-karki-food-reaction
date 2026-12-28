@@ -29,10 +29,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out the repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -93,12 +93,14 @@ jobs:
                   f"- **Error:** {result.get('error')}",
                   f"- **What to do:** {result.get('hint')}",
               ]
-          summary.write_text("\n".join(lines) + "\n")
+          text = "\n".join(lines) + "\n"
+          print(text)
+          summary.write_text(text)
           PY
 
       - name: Keep the clip as a workflow artifact
         if: steps.download.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: clip-${{ github.run_number }}
           path: ${{ steps.download.outputs.file }}
