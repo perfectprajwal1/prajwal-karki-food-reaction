@@ -28,6 +28,32 @@
       },
       "burned_in_text": false,
       "text_check": "checked 2026-12-28 on six frames across the cut: no burned-in text"
+    },
+    {
+      "id": "italian-macarons-asmr",
+      "file": "clips/italian-macarons-asmr.mp4",
+      "dish": "a plate of macarons, pistachio and chocolate, eaten one by one at an ASMR mic",
+      "country": "Italy",
+      "creator": "Chiara ASMR",
+      "source_url": "https://commons.wikimedia.org/wiki/File:ASMR_Mangio_Macarons_e_Matcha_latte.webm",
+      "licence": "CC BY 3.0",
+      "licence_url": "https://creativecommons.org/licenses/by/3.0/",
+      "permission": "not needed, the licence allows reuse with credit",
+      "credit": "Chiara ASMR, CC BY 3.0",
+      "trim": {
+        "start": 0.0,
+        "seconds": 36.0
+      },
+      "source_cut": {
+        "from_seconds": 300.0,
+        "seconds": 36.0,
+        "note": "where this cut sits inside the 4K original named in source_url"
+      },
+      "frame": {
+        "drop_bottom_px": 0
+      },
+      "burned_in_text": false,
+      "text_check": "checked 2026-12-28 on six frames across the cut, and again on six frames of the cut that went into the repo: no burned-in text"
     }
   ],
   "rejected": [
@@ -57,6 +83,51 @@
       "burned_in_text": true,
       "text_check": "checked 2026-12-28: carries \"Please SUBSCRIBE and LIKE / And turn on the subtitles.\" across the middle of the frame and its own captions plus the Mellawnie ASMR watermark along the bottom",
       "rejected_because": "burned-in English text and its own captions, which end up on the reel under the Nepali captions"
+    },
+    {
+      "id": "korean-fried-chicken-mellawnie",
+      "source_url": "https://commons.wikimedia.org/wiki/File:ASMR_CHEESY_CARBO_FIRE_NOODLE,_FRIED_CHICKEN,_CHEESE_BALL_%EA%B9%8C%EB%A5%B4%EB%B3%B4%EB%B6%88%EB%8B%AD,_%EB%BF%8C%EB%A7%81%ED%81%B4_%EC%B9%98%ED%82%A8,_%EC%B9%98%EC%A6%88%EB%B3%BC_EATING_SOUNDS_MUKBANG%EB%A8%B9%EB%B0%A9.webm",
+      "creator": "Mellawnie ASMR",
+      "licence": "CC BY 3.0",
+      "burned_in_text": true,
+      "text_check": "the Mellawnie ASMR watermark is burned in along the bottom of every frame",
+      "rejected_because": "burned-in channel watermark"
+    },
+    {
+      "id": "edible-white-snails",
+      "source_url": "https://commons.wikimedia.org/wiki/File:'Live'_Edible_White_Snails_%E3%81%8B%E3%81%9F%E3%81%A4%E3%82%80%E3%82%8A_%EC%8B%9D%EC%9A%A9%EB%8B%AC%ED%8C%BD%EC%9D%B4_%E8%9C%97%E7%89%9B-U8DRwQWpdPU-248%2B251.webm",
+      "creator": "Mr Eat Asmr",
+      "licence": "CC BY 3.0",
+      "burned_in_text": true,
+      "text_check": "carries 'Please subscribe, like and comments !!!!' and cooking captions across the frame",
+      "rejected_because": "burned-in subscribe card and captions"
+    },
+    {
+      "id": "jangpa-octopus-pork-belly",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Jangpa's_MukBang_-_Short_arm_octopus_and_pork_belly_MukBang.webm",
+      "creator": "장파",
+      "licence": "CC BY 3.0",
+      "burned_in_text": true,
+      "text_check": "a channel name overlay sits in the upper right of every frame",
+      "rejected_because": "burned-in channel overlay"
+    },
+    {
+      "id": "shenzhen-food-vlog",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Adventure_in_Shenzhen,_China(surfing_and_eating_Chinese_food)_Ep.4_pt.2.webm",
+      "creator": "Salty Cheeks",
+      "licence": "CC BY 3.0",
+      "burned_in_text": false,
+      "text_check": "no burned-in text, but it is a travel vlog: surfing, driving and a table, no eating action",
+      "rejected_because": "no food action on screen, so rule 5 has nothing to match"
+    },
+    {
+      "id": "aratv-desk-show",
+      "source_url": "https://commons.wikimedia.org/wiki/File:(%EC%95%84%EB%9D%BCTV)_%EB%B0%A9%EC%86%A1_%EB%82%98%EC%99%80%EC%84%9C_%EC%9A%B4%EB%8F%99%ED%95%98%EB%8B%A4_%EA%B0%80%EB%8A%94_%EB%94%94%ED%81%AC%EB%9F%B0%EC%B9%98.webm",
+      "creator": "아이돌라이브TV",
+      "licence": "CC BY 3.0",
+      "burned_in_text": true,
+      "text_check": "Korean captions burned in, and it is a studio segment with people exercising, not eating",
+      "rejected_because": "burned-in captions and no eating action"
     }
   ]
 }
