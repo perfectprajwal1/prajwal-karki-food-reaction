@@ -60,10 +60,9 @@ jobs:
           cat out/clip.json >> "$GITHUB_STEP_SUMMARY"
 
       - name: 2. No burned-in text on the clip (advisory)
-        # Advisory only: a check that cannot reach Gemini, or that finds text, writes what it
-        # saw into the log and lets the run continue. The hard gate is step 9, on the
-        # finished frame, where the text would actually end up under our captions.
-        continue-on-error: true
+        # The check treats an API failure as advice and carries on, in check_clip.py; a clip it
+        # actually reads as having text still stops the run here. The hard gate on the finished
+        # frame is step 9, where the text would really end up under our captions.
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
           GEMINI_TEXT_MODEL: ${{ vars.GEMINI_TEXT_MODEL }}
