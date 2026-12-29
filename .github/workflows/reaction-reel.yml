@@ -98,8 +98,8 @@ jobs:
           python3 pipeline/build_plate.py --clip-json out/clip.json --timeline out/voice/timeline.json --out out/plate.mp4
 
       - name: 8. Composite the reel
-        run: python3 pipeline/composite.py --plate out/plate.mp4 --band out/band/esrgan_strip_1080x960.mp4 \
-          --timeline out/voice/timeline.json --out out/reel.mp4
+        run: |
+          python3 pipeline/composite.py --plate out/plate.mp4 --band out/band/esrgan_strip_1080x960.mp4 --timeline out/voice/timeline.json --out out/reel.mp4
 
       - name: 9. No burned-in text on the finished frame
         env:
