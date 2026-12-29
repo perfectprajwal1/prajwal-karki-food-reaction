@@ -186,7 +186,11 @@ def main():
     else:
         say('%s is clean: no burned-in text in %d frames' % (label, len(files)))
 
-    if a.clip_json:
+    # Only the source check records its answer on clip.json. On --video the same flag means
+    # "checked the reel", and writing it back would overwrite the source's own text_check record
+    # with an answer about a different picture. The reel's answer already lands in
+    # text_check_reel.json next to the frames it was asked about.
+    if a.clip_json and not a.video:
         picked['text_check'] = ans
         write_json(a.clip_json, picked)
     print('TEXT_CLEAN=%s' % label if not ans.get(key) else 'TEXT_PRESENT=%s' % label, flush=True)
