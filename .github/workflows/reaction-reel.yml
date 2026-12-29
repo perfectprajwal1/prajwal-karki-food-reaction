@@ -34,7 +34,10 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 220
+    # The Kaggle T4 queue is the slow part, not the render: the band step alone has taken 87 and
+    # 92 minutes on a healthy job. The ceiling is here so a slow queue still finishes inside the
+    # job, and the band step waits 275 of these minutes for the same reason.
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
 
@@ -90,7 +93,7 @@ jobs:
         run: |
           test -f assets/face-red-jacket.png || { echo "there is no assets/face-red-jacket.png"; exit 1; }
           python3 scripts/kaggle_push_bearer.py wait assets/face-red-jacket.png out/voice/voice.wav out/band \
-            --max-wait-min 110 --title food-reaction-lipsync
+            --max-wait-min 275 --title food-reaction-lipsync
 
       - name: 7. The plate
         run: |

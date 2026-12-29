@@ -11,9 +11,12 @@ from ~/.kaggle.
 
 The contract, as step 5 uses it: "wait STILL AUDIO OUTDIR --max-wait-min N".
 
-    wait     refuse to push while a session is queued or running, push the notebook with the
-             still and the audio inlined, poll the status until it completes, download what
-             the kernel wrote into OUTDIR, and check the band against the narration.
+    wait     if a session is already queued or running, adopt it and wait for that one rather
+             than putting a second GPU job on the account; otherwise push the notebook with the
+             still and the audio inlined. Then poll the status until it completes, download what
+             the kernel wrote into OUTDIR, and check the band against the narration. A band from
+             another script's session does not match this narration's length, so it is left in
+             place and this run pushes its own.
     status   print the session's status and nothing else.
     collect  download the outputs of the last session into OUTDIR and check the band.
 
@@ -23,10 +26,10 @@ included.
 
 Exit codes: 0 the band is in OUTDIR. 2 a bad argument or a missing token. 3 the session
 failed, or the band is missing or does not match the narration. 4 Kaggle would not answer.
-5 a session is already queued or running.
 
-It never cancels a session. A queue wait that runs past --max-wait-min is left alone, and the
-next run collects it: cancelling would spend the GPU slot and lose the render.
+It never cancels a session and never starts a second one. A queue wait that runs past
+--max-wait-min is left alone, and the next run adopts that session: cancelling would spend the
+GPU slot and lose the render.
 """
 import argparse
 import base64
@@ -150,6 +153,11 @@ def push(code, title):
           flush=True)
 
 
+def say_adopted(st):
+    print('kaggle_push_bearer: a session is already %s, so this run adopts it instead of pushing '
+          'a second one; nothing is cancelled' % st, flush=True)
+
+
 def wait_for(max_wait_min):
     """Poll until the session completes. Never cancels: a timeout leaves it for the next run."""
     t0 = time.time()
@@ -244,7 +252,7 @@ def main():
     ap.add_argument('still', nargs='?', help='the portrait the band is rendered from')
     ap.add_argument('audio', nargs='?', help='the narration the mouth follows')
     ap.add_argument('outdir', nargs='?', help='where the band lands')
-    ap.add_argument('--max-wait-min', type=int, default=110,
+    ap.add_argument('--max-wait-min', type=int, default=200,
                     help='how long to wait for the session before giving up on it (never cancels)')
     ap.add_argument('--audio-kbps', default=os.environ.get('AUDIO_KBPS', '24'),
                     help='opus bitrate used only when the audio has to be re-encoded to fit')
@@ -269,8 +277,24 @@ def main():
 
     st = status()
     if st in BUSY:
-        fail('a lipsync session is already %s; not starting a second one, one GPU job at a time'
-             % st, 5)
+        # A run that timed out left its session running, and the queue is the slow part: waiting
+        # for the session already there is the same wait we would have had anyway, and it never
+        # puts a second GPU job on the account. The band only counts if it is this narration's
+        # own length; a band from another script's session is left where it is and this run
+        # pushes its own once the account is free.
+        say_adopted(st)
+        wait_for(a.max_wait_min)
+        out = collect(a.outdir)
+        bd = probe(out / STRIP)[0]
+        nd = audio_duration(a.audio)
+        if not nd or abs(bd - nd) <= 0.25:
+            verify(out / STRIP, a.audio)
+            print('kaggle_push_bearer: band=%s from the adopted session' % (out / STRIP), flush=True)
+            return
+        print('kaggle_push_bearer: the session that was running made a %.2fs band and this '
+              'narration is %.2fs, so it belongs to another script; pushing our own now'
+              % (bd, nd), flush=True)
+
     push(build(a.still, a.audio, a.audio_kbps), a.title)
     elapsed = wait_for(a.max_wait_min)
     out = collect(a.outdir)
