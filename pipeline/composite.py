@@ -9,15 +9,18 @@ curtain. Keying is a per-frame person matte from MediaPipe's selfie segmenter, s
 so the edge does not crawl, feathered by a pixel and a half. The matte is written as a short
 grey clip first and then used as an alpha channel, which keeps the heavy work out of ffmpeg.
 
-Geometry is the reel pk approved: the keyed cutout 360 px wide, bottom right, clear of the
-captions and above the TikTok UI. The voice track is the only sound.
+Geometry is the reel pk approved: the keyed cutout 360 px wide, bottom right, above the TikTok
+UI. The captions are drawn LAST, over the cutout: they are the one thing that must be readable,
+and a caption block that reaches above the cutout's bottom edge would otherwise lose its first
+line behind his jacket. The voice track is the only sound.
 """
 import argparse
 import subprocess
 import sys
 from pathlib import Path
 
-from common import die, duration, probe, read_json, run, say
+from common import ROOT, die, duration, probe, read_json, run, say
+import captions
 
 OUT_W, OUT_H = 1080, 1920
 # The size pk approved on 28 December: his head 430 px wide, beanie top at y 902, the cutout
@@ -138,6 +141,7 @@ def main():
     ap.add_argument('--model', default=str(Path(__file__).resolve().parent.parent / 'models' / 'selfie_segmenter.tflite'))
     ap.add_argument('--head-width', type=int, default=HEAD_PX)
     ap.add_argument('--card-y', type=int, default=CARD_Y)
+    ap.add_argument('--fontsdir', default=str(ROOT / 'fonts'))   # a font dropped here wins over the system one
     a = ap.parse_args()
 
     tl = read_json(a.timeline)
@@ -157,6 +161,9 @@ def main():
 
     mask = Path(a.out).with_suffix('.mask.mp4')
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    caps = Path(a.out).with_suffix('.captions.ass')
+    captions.write(caps, tl['lines'], total, a.fontsdir)
+    say('captions: %d lines, drawn over the cutout at %s' % (len(tl['lines']), caps.name))
     build_mask(a.band, mask, a.model)
 
     top, head_w, head_cx = head_box(mask)
@@ -181,9 +188,10 @@ def main():
         '[1:v]scale=%d:%d:flags=lanczos,pad=%d:%d:0:0,fps=%d,crop=%d:%d:%d:%d[band];'
         '[2:v]scale=%d:%d:flags=lanczos,pad=%d:%d:0:0,format=gray,fps=%d,crop=%d:%d:%d:%d[m];'
         '[band][m]alphamerge,format=rgba[cut];'
-        '[0:v][cut]overlay=%d:%d:format=auto[v]'
+        '[0:v][cut]overlay=%d:%d:format=auto,ass=%s:fontsdir=%s[v]'
         % (face_w, face_h, face_w, pad_h, FPS, CARD_W, CARD_H, cx0, cy0,
-           face_w, face_h, face_w, pad_h, FPS, CARD_W, CARD_H, cx0, cy0, x, y)
+           face_w, face_h, face_w, pad_h, FPS, CARD_W, CARD_H, cx0, cy0, x, y,
+           caps, a.fontsdir)
     )
     run(['ffmpeg', '-v', 'error', '-y', '-i', a.plate, '-i', a.band, '-i', str(mask), '-i', voice,
          '-filter_complex', vf, '-map', '[v]', '-map', '3:a',
@@ -194,7 +202,7 @@ def main():
     if (rw, rh) != (OUT_W, OUT_H) or abs(rd - total) > 0.5:
         die('the reel came out %dx%d at %.2fs against %dx%d at %.2fs'
             % (rw, rh, rd, OUT_W, OUT_H, total))
-    say('reel %s, %.2fs, head %d px wide in a %dx%d card at %d,%d, voice only'
+    say('reel %s, %.2fs, head %d px wide in a %dx%d card at %d,%d, captions over the cutout, voice only'
         % (a.out, rd, a.head_width, CARD_W, CARD_H, x, y))
     print('REEL=%s' % a.out, flush=True)
 
