@@ -119,14 +119,15 @@ def squeeze(audio, kbps):
     return out.read_bytes()
 
 
-def build(still, audio, kbps):
+def build(still, audio, kbps, seed):
     tpl = TEMPLATE.read_text()
     photo64 = base64.b64encode(Path(still).read_bytes()).decode()
 
     def fill(data):
         return (tpl.replace('@@PHOTO@@', photo64)
                    .replace('@@AUDIO@@', base64.b64encode(data).decode())
-                   .replace('@@AUDIOSHA@@', hashlib.sha256(data).hexdigest()))
+                   .replace('@@AUDIOSHA@@', hashlib.sha256(data).hexdigest())
+                   .replace('@@SEED@@', str(int(seed))))
 
     code = fill(Path(audio).read_bytes())
     if len(code) > SOURCE_CAP:
@@ -227,6 +228,15 @@ def audio_duration(path):
         return 0.0
 
 
+def note_seed(outdir, seed):
+    """Write the seed next to the band so the run summary can name the take."""
+    p = Path(outdir) / 'lipsync-seed.json'
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({'seed': int(seed), 'model': 'SoulX-FlashHead lite',
+                             'kernel': '%s/%s' % kernel()}, indent=1), encoding='utf-8')
+    print('kaggle_push_bearer: seed %d written to %s' % (seed, p), flush=True)
+
+
 def verify(strip, audio):
     """The band has to be the narration's own length, or the compositor refuses it."""
     if not Path(strip).is_file():
@@ -257,6 +267,8 @@ def main():
     ap.add_argument('--audio-kbps', default=os.environ.get('AUDIO_KBPS', '24'),
                     help='opus bitrate used only when the audio has to be re-encoded to fit')
     ap.add_argument('--title', default='khabar-tutorial-lipsync')
+    ap.add_argument('--seed', type=int, default=1234,
+                    help='lip-sync seed: the same still, voice and seed give the same band back')
     a = ap.parse_args()
 
     if a.command == 'status':
@@ -272,6 +284,7 @@ def main():
 
     if a.command == 'collect':
         out = collect(a.outdir)
+        note_seed(out, a.seed)
         verify(out / STRIP, a.audio)
         return
 
@@ -288,6 +301,7 @@ def main():
         bd = probe(out / STRIP)[0]
         nd = audio_duration(a.audio)
         if not nd or abs(bd - nd) <= 0.25:
+            note_seed(out, a.seed)
             verify(out / STRIP, a.audio)
             print('kaggle_push_bearer: band=%s from the adopted session' % (out / STRIP), flush=True)
             return
@@ -295,11 +309,13 @@ def main():
               'narration is %.2fs, so it belongs to another script; pushing our own now'
               % (bd, nd), flush=True)
 
-    push(build(a.still, a.audio, a.audio_kbps), a.title)
+    push(build(a.still, a.audio, a.audio_kbps, a.seed), a.title)
     elapsed = wait_for(a.max_wait_min)
     out = collect(a.outdir)
+    note_seed(out, a.seed)
     verify(out / STRIP, a.audio)
-    print('kaggle_push_bearer: band=%s after %ds' % (out / STRIP, elapsed), flush=True)
+    print('kaggle_push_bearer: band=%s after %ds, seed %d' % (out / STRIP, elapsed, a.seed),
+          flush=True)
 
 
 if __name__ == '__main__':

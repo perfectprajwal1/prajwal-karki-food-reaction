@@ -38,6 +38,12 @@ def main():
         print('\n**The voice step stopped at line %s** on model %s, voice %s, exit %s.\n'
               % (e.get('line'), e.get('model'), e.get('voice'), e.get('exit')))
 
+    seed = Path('out/band/lipsync-seed.json')
+    if seed.is_file():
+        k = json.loads(seed.read_text(encoding='utf-8'))
+        print('\n**Lip-sync seed:** %s (%s, kernel %s). The same still, voice and seed give the '
+              'same take.' % (k.get('seed'), k.get('model'), k.get('kernel')))
+
     clip = Path('out/clip.json')
     if clip.is_file():
         k = json.loads(clip.read_text(encoding='utf-8'))['clip']

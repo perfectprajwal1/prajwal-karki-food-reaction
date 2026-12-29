@@ -73,6 +73,16 @@ def build_mask(band, mask_path, model):
         ramp = np.ones((bh, 1), dtype=np.float32)
         ramp[bh - fade:] = np.linspace(1.0, 0.0, fade, dtype=np.float32)[:, None]
         alpha = alpha * ramp
+        # The still is cropped to its own frame, so his shoulders run into the left and right
+        # edges and the picture ends across his chest. Keyed as they are, those three edges are
+        # straight lines lying on the food and the cutout reads as a pasted card. Feather the
+        # alpha out at each of them and the body dissolves into the plate instead.
+        edge = 90
+        xs = np.ones((1, bw), dtype=np.float32)
+        ramp_x = np.linspace(0.0, 1.0, edge, dtype=np.float32)
+        xs[0, :edge] = ramp_x
+        xs[0, -edge:] = ramp_x[::-1]
+        alpha = alpha * xs
         enc.stdin.write((alpha * 255.0).astype(np.uint8).tobytes())
         n += 1
     cap.release()

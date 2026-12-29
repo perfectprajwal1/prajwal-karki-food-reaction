@@ -2,6 +2,10 @@ import base64, os, subprocess, sys
 
 PHOTO_B64 = "@@PHOTO@@"
 AUDIO_B64 = "@@AUDIO@@"
+# The lip-sync render is deterministic for a still, an audio track and a seed, and the upstream
+# default is 42. Passing the seed explicitly is what makes a good take reproducible: the same
+# still and voice with this number give this band back.
+SEED = @@SEED@@
 
 # main 2026-12-23, pk's standing rule: every GPU render stops itself at two hours of wall clock,
 # no exceptions, even when it looks like it is progressing. The chain's join samples on Kaggle,
@@ -72,7 +76,7 @@ sh('pip install -q "xfuser>=0.4.3"')
 sh('pip freeze > ' + W + '/requirements-frozen.txt')
 snapshot('Soul-AILab/SoulX-FlashHead-1_3B', 'models/SoulX-FlashHead-1_3B')
 snapshot('facebook/wav2vec2-base-960h', 'models/wav2vec2-base-960h')
-r = sh('python generate_video.py --ckpt_dir models/SoulX-FlashHead-1_3B --wav2vec_dir models/wav2vec2-base-960h --model_type lite --cond_image ' + W + '/photo.jpg --audio_path ' + W + '/voice16k_pad.wav --save_file ' + W + '/lipsync_pad.mp4 --use_face_crop True', check=False)
+r = sh('python generate_video.py --ckpt_dir models/SoulX-FlashHead-1_3B --wav2vec_dir models/wav2vec2-base-960h --model_type lite --cond_image ' + W + '/photo.jpg --audio_path ' + W + '/voice16k_pad.wav --save_file ' + W + '/lipsync_pad.mp4 --use_face_crop True --base_seed ' + str(SEED), check=False)
 sh('ls -la ' + W + '/*.mp4', check=False)
 # Cut the silence back off. Re-encode, not a stream copy: a copy seeks to the nearest
 # keyframe and can leave part of the ramp in, which is the defect this removes.
@@ -210,5 +214,5 @@ try:
 except Exception as _e:
     print('KERNEL_WHISPER_FAILED ' + type(_e).__name__ + ': ' + str(_e)[:200], flush=True)
 print('KERNEL_DONE rc=' + str(r.returncode), flush=True)
-open(W + '/lipsync-source.txt', 'w').write('@@AUDIOSHA@@')
+open(W + '/lipsync-source.txt', 'w').write('@@AUDIOSHA@@\nseed=%d\n' % SEED)
 sys.exit(r.returncode)
