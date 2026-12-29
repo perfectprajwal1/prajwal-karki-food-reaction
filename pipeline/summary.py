@@ -56,6 +56,10 @@ def main():
         w = s.get('words') or {}
         print('\n**%s** (%s, %s), %s words in all\n'
               % (s['title'], s['dish'], s['country'], w.get('total', '?')))
+        if s.get('model'):
+            fb = ', FALLBACK: the default %s was unavailable' % s.get('model_default') \
+                if s.get('model_default') and s['model'] != s.get('model_default') else ''
+            print('\n**Lines written by:** %s%s' % (s['model'], fb))
         for i, line in enumerate(s['lines'], 1):
             print('%d. %s' % (i, line['text']))
         if w.get('per_line'):

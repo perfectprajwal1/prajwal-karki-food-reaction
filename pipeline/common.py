@@ -83,6 +83,23 @@ def gemini(model, body, what):
     die('%s never answered' % what, EXIT_EMPTY)
 
 
+def gemini_fallback(primary, fallback, body, what):
+    """Ask `primary`; if that model is unavailable, ask `fallback` once. Returns (model, data).
+
+    Only the writer uses this, and only for a model that is down: a 503 on a model under load is
+    not our bug and not a reason to lose the run. A quota stop (429) is never retried on another
+    model, because there the key is the limit, not the model. The model that answered is returned
+    so the script and the run summary can say whose lines these are.
+    """
+    try:
+        return primary, gemini(primary, body, what)
+    except SystemExit as e:
+        if not fallback or fallback == primary or e.code != 1:
+            raise
+        say('%s: %s did not answer, asking %s once instead' % (what, primary, fallback))
+        return fallback, gemini(fallback, body, what)
+
+
 def text_of(data):
     out = []
     for cand in data.get('candidates') or []:

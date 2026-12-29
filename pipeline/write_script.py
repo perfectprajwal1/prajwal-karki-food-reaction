@@ -18,9 +18,14 @@ import re
 import sys
 from pathlib import Path
 
-from common import (EXIT_EMPTY, ROOT, die, gemini, read_json, say, text_of, write_json)
+from common import (EXIT_EMPTY, ROOT, die, gemini, gemini_fallback, read_json, say, text_of,
+                    write_json)
 
 MODEL = __import__('os').environ.get('GEMINI_TEXT_MODEL') or 'gemini-2.5-flash'
+# Second model, used only when the first one is unavailable (5xx, model down). It does not
+# move the default: GEMINI_TEXT_MODEL stays pk's choice, and the summary names the model that
+# actually wrote the lines when the fallback did the work.
+FALLBACK_MODEL = __import__('os').environ.get('GEMINI_TEXT_MODEL_FALLBACK') or 'gemini-3.1-flash-lite'
 HOOK = 'अम्बो बबाल'
 DASHES = ('-', '–', '—', '―')
 MAX_LINE = 95
@@ -163,7 +168,9 @@ def main():
             'generationConfig': {'temperature': 0.9, 'responseMimeType': 'application/json'}}
 
     say('asking %s for the seven lines from %d frames' % (MODEL, len(files)))
-    data = gemini(MODEL, body, 'the script')
+    used_model, data = gemini_fallback(MODEL, FALLBACK_MODEL, body, 'the script')
+    if used_model != MODEL:
+        say('the lines came from the fallback model %s, because %s was unavailable' % (used_model, MODEL))
     obj = parse(text_of(data))
     bad = faults(obj)
 
@@ -173,7 +180,7 @@ def main():
         body['contents'].append({'role': 'user', 'parts': [{'text':
             'That answer breaks the rules in these ways:\n- ' + '\n- '.join(bad) +
             '\n\nReturn the corrected JSON only, same shape, exactly 7 lines.'}]})
-        obj = parse(text_of(gemini(MODEL, body, 'the script repair')))
+        obj = parse(text_of(gemini(used_model, body, 'the script repair')))
         bad = faults(obj)
         if bad:
             say('still off after the rewrite (%d faults), so the budget is enforced by trimming'
@@ -188,11 +195,14 @@ def main():
                     for l in obj['lines']]
     total_words = sum(words(l['text']) for l in obj['lines'])
     obj['words'] = {'per_line': [words(l['text']) for l in obj['lines']], 'total': total_words}
+    obj['model'] = used_model
+    obj['model_default'] = MODEL
     obj['clip_id'] = clip['id']
     obj['credit'] = picked['credit']
     write_json(a.out, obj)
 
-    say('script: %s (%s, %s), %d words over 7 lines' % (obj['title'], obj['dish'], obj['country'], total_words))
+    say('script: %s (%s, %s), %d words over 7 lines, written by %s'
+        % (obj['title'], obj['dish'], obj['country'], total_words, used_model))
     for i, l in enumerate(obj['lines'], 1):
         say('%d. [%dw] %s' % (i, words(l['text']), l['text']))
     print('SCRIPT_OK=' + a.out, flush=True)
