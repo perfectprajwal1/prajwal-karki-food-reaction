@@ -11,12 +11,13 @@ from ~/.kaggle.
 
 The contract, as step 5 uses it: "wait STILL AUDIO OUTDIR --max-wait-min N".
 
-    wait     if a session is already queued or running, adopt it and wait for that one rather
-             than putting a second GPU job on the account; otherwise push the notebook with the
-             still and the audio inlined. Then poll the status until it completes, download what
-             the kernel wrote into OUTDIR, and check the band against the narration. A band from
-             another script's session does not match this narration's length, so it is left in
-             place and this run pushes its own.
+    wait     if a session is already queued or running AND it is rendering this narration with
+             this seed, adopt it and wait for that one rather than putting a second GPU job on
+             the account; otherwise push the notebook with the still and the audio inlined. The
+             narration hash decides, not the length: a band that mouths different words can be
+             the same length as ours, and it would arrive as a finished reel with nothing to
+             warn anyone. Then poll the status until it completes, download what the kernel
+             wrote into OUTDIR, and check the band against the narration.
     status   print the session's status and nothing else.
     collect  download the outputs of the last session into OUTDIR and check the band.
 
@@ -36,6 +37,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -120,6 +122,7 @@ def squeeze(audio, kbps):
 
 
 def build(still, audio, kbps, seed):
+    """The kernel source, plus the sha256 of the exact narration bytes inlined in it."""
     tpl = TEMPLATE.read_text()
     photo64 = base64.b64encode(Path(still).read_bytes()).decode()
 
@@ -129,7 +132,8 @@ def build(still, audio, kbps, seed):
                    .replace('@@AUDIOSHA@@', hashlib.sha256(data).hexdigest())
                    .replace('@@SEED@@', str(int(seed))))
 
-    code = fill(Path(audio).read_bytes())
+    data = Path(audio).read_bytes()
+    code = fill(data)
     if len(code) > SOURCE_CAP:
         data = squeeze(audio, kbps)
         print('kaggle_push_bearer: narration re-encoded to %d bytes to fit the source cap' % len(data),
@@ -137,7 +141,30 @@ def build(still, audio, kbps, seed):
         code = fill(data)
     if len(code) > SOURCE_CAP:
         fail('kernel source is %d bytes, over the cap; lower --audio-kbps' % len(code), 2)
-    return code
+    return code, hashlib.sha256(data).hexdigest()
+
+
+def session_declared():
+    """(narration sha256, seed) the kernel's latest pushed source says it is rendering, or None.
+
+    Read from the pushed source rather than from the output directory: the output listing is
+    paged and the declaration file sits behind hundreds of repository files, and the source is
+    the same statement of intent that the running session was started from.
+    """
+    owner, slug = kernel()
+    code, ans = call('/kernels/pull?userName=%s&kernelSlug=%s' % (owner, slug))
+    if code != 200 or not isinstance(ans, dict):
+        return None
+    src = ((ans.get('blob') or {}).get('source') or '')
+    m = re.search(r'AUDIO_B64\s*=\s*"([^"]+)"', src)
+    s = re.search(r'^SEED\s*=\s*(\d+)', src, re.M)
+    if not m:
+        return None
+    try:
+        data = base64.b64decode(m.group(1))
+    except Exception:
+        return None
+    return hashlib.sha256(data).hexdigest(), (int(s.group(1)) if s else None)
 
 
 def push(code, title):
@@ -288,13 +315,35 @@ def main():
         verify(out / STRIP, a.audio)
         return
 
+    code, our_sha = build(a.still, a.audio, a.audio_kbps, a.seed)
+
     st = status()
     if st in BUSY:
         # A run that timed out left its session running, and the queue is the slow part: waiting
         # for the session already there is the same wait we would have had anyway, and it never
-        # puts a second GPU job on the account. The band only counts if it is this narration's
-        # own length; a band from another script's session is left where it is and this run
-        # pushes its own once the account is free.
+        # puts a second GPU job on the account. But only if it is making OUR band. Length is not
+        # enough: a band that mouths different words can be the same length as ours, and it would
+        # arrive as a finished reel with nothing to warn anyone. The narration hash and the seed
+        # decide, and anything unreadable counts as not ours.
+        theirs = session_declared()
+        ours_ok = bool(theirs) and theirs[0] == our_sha and theirs[1] == a.seed
+        if not ours_ok:
+            if theirs:
+                print('kaggle_push_bearer: the session that is %s is rendering another narration '
+                      '(its sha %s, seed %s; ours %s, seed %d), so this run does not adopt it'
+                      % (st, theirs[0][:12], theirs[1], our_sha[:12], a.seed), flush=True)
+            else:
+                print('kaggle_push_bearer: could not read what the session that is %s is rendering, '
+                      'so this run does not adopt it' % st, flush=True)
+        if not ours_ok:
+            push(code, a.title)
+            elapsed = wait_for(a.max_wait_min)
+            out = collect(a.outdir)
+            note_seed(out, a.seed)
+            verify(out / STRIP, a.audio)
+            print('kaggle_push_bearer: band=%s after %ds, seed %d'
+                  % (out / STRIP, elapsed, a.seed), flush=True)
+            return
         say_adopted(st)
         wait_for(a.max_wait_min)
         out = collect(a.outdir)
@@ -309,7 +358,7 @@ def main():
               'narration is %.2fs, so it belongs to another script; pushing our own now'
               % (bd, nd), flush=True)
 
-    push(build(a.still, a.audio, a.audio_kbps, a.seed), a.title)
+    push(code, a.title)
     elapsed = wait_for(a.max_wait_min)
     out = collect(a.outdir)
     note_seed(out, a.seed)

@@ -72,6 +72,11 @@ os.chdir(W + '/fh')
 sh('pip install -q diffusers "transformers==4.57.3" accelerate easydict ftfy imageio imageio-ffmpeg scikit-image loguru pyloudnorm')
 sh('pip install -q "mediapipe==0.10.35"', check=False)
 sh('pip install -q decord', check=False)
+# Declare the narration and the seed before the render starts, not after it finishes: a run that
+# is still queued or running then already says what band it is making, which is what lets
+# another run decide whether adopting it would be safe.
+open(W + '/lipsync-source.txt', 'w').write('@@AUDIOSHA@@\nseed=%d\n' % SEED)
+
 sh('pip install -q "xfuser>=0.4.3"')
 sh('pip freeze > ' + W + '/requirements-frozen.txt')
 snapshot('Soul-AILab/SoulX-FlashHead-1_3B', 'models/SoulX-FlashHead-1_3B')
@@ -214,5 +219,7 @@ try:
 except Exception as _e:
     print('KERNEL_WHISPER_FAILED ' + type(_e).__name__ + ': ' + str(_e)[:200], flush=True)
 print('KERNEL_DONE rc=' + str(r.returncode), flush=True)
-open(W + '/lipsync-source.txt', 'w').write('@@AUDIOSHA@@\nseed=%d\n' % SEED)
+# (lipsync-source.txt was written at the start, so a run in progress already says what it is
+# rendering and another run can tell whether adopting it is safe.)
+
 sys.exit(r.returncode)
