@@ -64,7 +64,7 @@ jobs:
           CLIP: ${{ inputs.clip }}
           SEED: ${{ inputs.seed }}
         run: |
-          python3 pipeline/pick_clip.py --out out/clip.json ${CLIP:+--clip "$CLIP"} ${SEED:+--seed "$SEED"} | tee out-pick.log
+          bash scripts/step.sh python3 pipeline/pick_clip.py --out out/clip.json ${CLIP:+--clip "$CLIP"} ${SEED:+--seed "$SEED"}
           cat out/clip.json >> "$GITHUB_STEP_SUMMARY"
 
       - name: 2. No burned-in text on the clip (advisory)
@@ -74,22 +74,22 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
           GEMINI_TEXT_MODEL: ${{ vars.GEMINI_TEXT_MODEL }}
-        run: python3 pipeline/check_clip.py --clip-json out/clip.json
+        run: bash scripts/step.sh python3 pipeline/check_clip.py --clip-json out/clip.json
 
       - name: 3. Read the clip's frames
-        run: python3 pipeline/read_frames.py --clip-json out/clip.json --out out/frames --count 8
+        run: bash scripts/step.sh python3 pipeline/read_frames.py --clip-json out/clip.json --out out/frames --count 8
 
       - name: 4. Write the seven lines
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
           GEMINI_TEXT_MODEL: ${{ vars.GEMINI_TEXT_MODEL }}
-        run: python3 pipeline/write_script.py --clip-json out/clip.json --frames out/frames --out out/script.json
+        run: bash scripts/step.sh python3 pipeline/write_script.py --clip-json out/clip.json --frames out/frames --out out/script.json
 
       - name: 5. Voice them
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
           GEMINI_TTS_MODEL: ${{ vars.GEMINI_TTS_MODEL }}
-        run: python3 pipeline/make_voice.py --script out/script.json --out out/voice
+        run: bash scripts/step.sh python3 pipeline/make_voice.py --script out/script.json --out out/voice
 
       - name: 6. Render the face band on Kaggle
         env:
@@ -97,27 +97,31 @@ jobs:
           KAGGLE_KERNEL: prajwalkarkipk/food-reaction-lipsync
         run: |
           test -f assets/face-red-jacket.png || { echo "there is no assets/face-red-jacket.png"; exit 1; }
-          python3 scripts/kaggle_push_bearer.py wait assets/face-red-jacket.png out/voice/voice.wav out/band \
+          bash scripts/step.sh python3 scripts/kaggle_push_bearer.py wait assets/face-red-jacket.png out/voice/voice.wav out/band \
             --max-wait-min 275 --title food-reaction-lipsync
 
       - name: 7. The plate
         run: |
           test -f out/band/esrgan_strip_1080x960.mp4 || { echo "the band is not there, so there is no reel"; exit 1; }
-          python3 pipeline/build_plate.py --clip-json out/clip.json --timeline out/voice/timeline.json --out out/plate.mp4
+          bash scripts/step.sh python3 pipeline/build_plate.py --clip-json out/clip.json --timeline out/voice/timeline.json --out out/plate.mp4
 
       - name: 8. Composite the reel
         run: |
-          python3 pipeline/composite.py --plate out/plate.mp4 --band out/band/esrgan_strip_1080x960.mp4 --timeline out/voice/timeline.json --out out/reel.mp4
+          bash scripts/step.sh python3 pipeline/composite.py --plate out/plate.mp4 --band out/band/esrgan_strip_1080x960.mp4 --timeline out/voice/timeline.json --out out/reel.mp4
 
       - name: 9. No burned-in text on the finished frame
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
           GEMINI_TEXT_MODEL: ${{ vars.GEMINI_TEXT_MODEL }}
-        run: python3 pipeline/check_clip.py --video out/reel.mp4 --hard --clip-json out/clip.json --timeline out/voice/timeline.json
+        run: bash scripts/step.sh python3 pipeline/check_clip.py --video out/reel.mp4 --hard --clip-json out/clip.json --timeline out/voice/timeline.json
 
       - name: 10. What the run made
         if: always()
-        run: python3 pipeline/summary.py >> "$GITHUB_STEP_SUMMARY"
+        run: bash scripts/step.sh python3 pipeline/summary.py >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 11. Keep what the failed run said
+        if: failure()
+        run: bash scripts/keep_failure.sh
 
       - name: Upload the reel
         if: always()
@@ -149,4 +153,4 @@ jobs:
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           KM_MEDIA_TOKEN: ${{ secrets.KM_MEDIA_TOKEN }}
-        run: python3 scripts/publish_reel.py --video out/reel.mp4 --script out/script.json
+        run: bash scripts/step.sh python3 scripts/publish_reel.py --video out/reel.mp4 --script out/script.json

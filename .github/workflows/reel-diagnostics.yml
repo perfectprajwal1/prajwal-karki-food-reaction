@@ -1,0 +1,42 @@
+name: Reel diagnostics
+
+# Reproduces the composite on the runner with a band made from the face still: no Kaggle session,
+# no Gemini request, about five minutes. A failure writes docs/last-failure.md on the diagnostics
+# branch, which can be read without a GitHub sign-in. Nothing here builds or publishes a reel.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  composite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          sudo apt-get install -y fonts-noto-core
+          python3 -m pip install --user --break-system-packages -r requirements-reel.txt
+          python3 -c "import mediapipe, cv2, numpy, PIL; print('mediapipe', mediapipe.__version__, 'cv2', cv2.__version__)"
+
+      - name: Build the inputs
+        run: bash scripts/step.sh python3 scripts/make_diagnostic_inputs.py
+
+      - name: Composite
+        run: bash scripts/step.sh python3 pipeline/composite.py --plate out/plate.mp4 --band out/band-diagnostic.mp4 --timeline out/voice/timeline.json --out out/reel.mp4
+
+      - name: What it made
+        if: always()
+        run: python3 pipeline/summary.py >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep what the failed run said
+        if: failure()
+        run: bash scripts/keep_failure.sh
