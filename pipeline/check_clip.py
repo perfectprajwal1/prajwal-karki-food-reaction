@@ -42,6 +42,37 @@ PROMPT = (
     '"examples": ["the words you can read, up to four"]}'
 )
 
+# The finished reel carries our own text by design: the Nepali captions burned in at the bottom
+# left, one line at a time, and the credit line at the top centre. The same question asked of the
+# reel as of the source would always answer yes to our own captions, so the reel's check names
+# the text that is expected and asks about everything else. What it still refuses is the source
+# clip's own captions, a subscribe card, a channel name or a watermark reaching the picture.
+REEL_PROMPT = (
+    'These frames are from one finished reel, 1080x1920. It carries text of our own on purpose, '
+    'and that text is expected, not what this check is about:\n'
+    '- Nepali captions burned in at the bottom left, one line at a time, from this set:\n%s\n'
+    '- the credit line burned in at the top centre: %s\n\n'
+    'Look at every frame, especially the lower third and the top and bottom edges, and answer '
+    'one question: does the picture carry any OTHER burned-in text? That means the source '
+    "clip's own captions, subtitles, a subscribe or like card, a channel name, a logo with "
+    'words, or a watermark with letters. Text that is part of the scene, such as a sign in a shop '
+    'far in the background, is not what this is about, but say so if it is large and legible.\n\n'
+    'Answer with JSON only, no prose and no code fence: '
+    '{"other_burned_in_text": true or false, "where": "where it sits in the frame", '
+    '"examples": ["the words you can read, up to four"]}'
+)
+
+
+def expected_text(clip_json, timeline):
+    """The text the reel is supposed to carry: its caption lines and its credit."""
+    lines, credit = [], ''
+    if timeline:
+        tl = read_json(timeline)
+        lines = [l['text'] for l in tl.get('lines') or [] if l.get('text')]
+    if clip_json:
+        credit = (read_json(clip_json) or {}).get('credit') or ''
+    return lines, credit
+
 
 def parse(text):
     t = re.sub(r'^```(?:json)?\s*', '', text.strip())
@@ -62,6 +93,8 @@ def main():
     ap.add_argument('--hard', action='store_true',
                     help='on --video: text present stops the run instead of only reporting it')
     ap.add_argument('--frames', default='')
+    ap.add_argument('--timeline', default='',
+                    help='on --video: the caption timings, so the reel check knows our own text')
     a = ap.parse_args()
     if not a.clip_json and not a.video:
         die('give --clip-json or --video', 2)
@@ -111,7 +144,16 @@ def main():
     if len(files) < 4:
         die('only %d frames to check' % len(files), 2)
 
-    parts = [{'text': PROMPT}] + [
+    prompt = PROMPT
+    key = 'burned_in_text'
+    if a.video:
+        lines, credit = expected_text(a.clip_json, a.timeline)
+        if not lines or not credit:
+            die('the reel check needs --timeline and --clip-json to know the text we burned in', 2)
+        prompt = REEL_PROMPT % ('\n'.join('  %s' % l for l in lines), credit)
+        key = 'other_burned_in_text'
+
+    parts = [{'text': prompt}] + [
         {'inlineData': {'mimeType': 'image/jpeg', 'data': base64.b64encode(f.read_bytes()).decode()}}
         for f in files]
     body = {'contents': [{'parts': parts}],
@@ -134,7 +176,7 @@ def main():
     examples = ', '.join(ans.get('examples') or [])
     write_json(str(frames.parent / ('text_check_%s.json' % ('reel' if a.video else 'clip'))), ans)
 
-    if ans.get('burned_in_text'):
+    if ans.get(key):
         if a.hard:
             die('%s shows burned-in text (%s%s), so it does not go out'
                 % (label, where, (': ' + examples) if examples else ''), EXIT_TEXT)
@@ -147,7 +189,7 @@ def main():
     if a.clip_json:
         picked['text_check'] = ans
         write_json(a.clip_json, picked)
-    print('TEXT_CLEAN=%s' % label if not ans.get('burned_in_text') else 'TEXT_PRESENT=%s' % label, flush=True)
+    print('TEXT_CLEAN=%s' % label if not ans.get(key) else 'TEXT_PRESENT=%s' % label, flush=True)
 
 
 if __name__ == '__main__':

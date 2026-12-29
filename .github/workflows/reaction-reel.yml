@@ -105,7 +105,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_KEY }}
           GEMINI_TEXT_MODEL: ${{ vars.GEMINI_TEXT_MODEL }}
-        run: python3 pipeline/check_clip.py --video out/reel.mp4 --hard
+        run: python3 pipeline/check_clip.py --video out/reel.mp4 --hard --clip-json out/clip.json --timeline out/voice/timeline.json
 
       - name: 10. What the run made
         if: always()
