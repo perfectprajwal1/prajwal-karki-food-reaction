@@ -20,8 +20,13 @@ from common import ROOT, die, duration, probe, read_json, repo_path, run, say
 
 OUT_W, OUT_H = 1080, 1920
 FPS = 30
-CAP_SIZE = 58
-CAP_MARGIN_L, CAP_MARGIN_R, CAP_MARGIN_V = 56, 524, 288
+# Caption size is set from a measured glyph height, not from a guess: at fontsize 66 a Devanagari
+# line measures about 46 px tall at 1080 wide, which reads on a phone. The block sits bottom
+# centred, its lowest pixel 340 px off the bottom, so TikTok's username, caption and buttons do
+# not land on top of it, and the side margins keep it out of the edge UI too.
+CAP_SIZE = 66
+CAP_MARGIN_L, CAP_MARGIN_R, CAP_MARGIN_V = 90, 90, 360
+CAP_MAX_CHARS = 36          # keeps most lines on one line, and never more than two
 CREDIT_SIZE = 46
 CREDIT_MARGIN_V = 54
 FONT = 'Noto Sans Devanagari'   # installed on the runner by the workflow
@@ -34,6 +39,45 @@ def ass_time(t):
     return '%d:%02d:%05.2f' % (hh, mm, ss)
 
 
+def wrap2(text):
+    """Break a line into at most two, on word boundaries, near the middle when it must be cut.
+
+    The caption size is fixed, so a long line is wrapped by hand rather than left to the
+    renderer: auto-wrap can produce a third line that runs under the TikTok UI.
+    """
+    words = (text or '').split()
+    if not words:
+        return ''
+    out, cur = [], ''
+    for w in words:
+        cand = (cur + ' ' + w).strip()
+        if len(cand) <= CAP_MAX_CHARS or not cur:
+            cur = cand
+        else:
+            out.append(cur)
+            cur = w
+    if cur:
+        out.append(cur)
+    if len(out) == 2 and len(out[1]) * 2 < len(out[0]):
+        # The greedy break left one word alone on the second line, which reads badly on screen.
+        out = []
+    if not out or len(out) > 2:
+        # One line too long for two, or an unbalanced pair: cut at the word boundary closest to
+        # the middle.
+        whole = ' '.join(words)
+        half = len(whole) // 2
+        best, best_d = None, None
+        pos = 0
+        for w in words[:-1]:
+            pos += len(w) + 1
+            d = abs(pos - half)
+            if best_d is None or d < best_d:
+                best, best_d = pos, d
+        left, right = whole[:best].strip(), whole[best:].strip()
+        out = [left, right]
+    return '\\N'.join(out)
+
+
 def ass(path, lines, credit, total):
     head = (
         '[Script Info]\nScriptType: v4.00+\nPlayResX: %d\nPlayResY: %d\nWrapStyle: 0\n'
@@ -42,7 +86,7 @@ def ass(path, lines, credit, total):
         'Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,'
         'Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,'
         'Alignment,MarginL,MarginR,MarginV,Encoding\n'
-        'Style: Cap,%s,%d,&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,-1,0,0,0,100,100,0,0,1,5.0,2.0,1,%d,%d,%d,1\n'
+        'Style: Cap,%s,%d,&H00FFFFFF,&H00FFFFFF,&H60000000,&H64000000,-1,0,0,0,100,100,0,0,3,18,0,2,%d,%d,%d,1\n'
         'Style: Credit,%s,%d,&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,-1,0,0,0,100,100,0,0,1,4.0,1.5,8,40,40,%d,1\n\n'
         '[Events]\nFormat: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n'
         % (OUT_W, OUT_H, FONT, CAP_SIZE, CAP_MARGIN_L, CAP_MARGIN_R, CAP_MARGIN_V,
@@ -53,7 +97,7 @@ def ass(path, lines, credit, total):
         end = (lines[i + 1]['start'] - 0.15) if i + 1 < len(lines) else min(total - 0.05, ln['end'] + 0.45)
         if end <= start:
             end = start + 0.4
-        body.append('Dialogue: 0,%s,%s,Cap,,0,0,0,,%s' % (ass_time(start), ass_time(end), ln['text']))
+        body.append('Dialogue: 0,%s,%s,Cap,,0,0,0,,%s' % (ass_time(start), ass_time(end), wrap2(ln['text'])))
     Path(path).write_text(head + '\n'.join(body) + '\n', encoding='utf-8')
 
 
