@@ -13,7 +13,9 @@ and cuts that strip off, instead of shipping the original channel's logo.
 """
 import argparse
 import math
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 from common import ROOT, die, duration, probe, read_json, repo_path, run, say
@@ -27,6 +29,11 @@ FPS = 30
 CAP_SIZE = 66
 CAP_MARGIN_L, CAP_MARGIN_R, CAP_MARGIN_V = 90, 90, 360
 CAP_MAX_CHARS = 36          # keeps most lines on one line, and never more than two
+CAP_PAD = 18                # space between the text and the edge of its plate
+CAP_RADIUS = 24             # rounded corners, so it does not read as a subtitle track
+# With MarginV 360 the lowest ink of a caption lands 342 px above the bottom of the frame
+# (measured, not assumed), so the plate is placed to that same line.
+CAP_BOTTOM = 342
 CREDIT_SIZE = 46
 CREDIT_MARGIN_V = 54
 FONT = 'Noto Sans Devanagari'   # installed on the runner by the workflow
@@ -78,7 +85,54 @@ def wrap2(text):
     return '\\N'.join(out)
 
 
-def ass(path, lines, credit, total):
+def measure(text, fontsdir):
+    """Width and ink height of a wrapped caption, measured by the renderer that will draw it.
+
+    Devanagari has to be shaped, so a plain font library measures it wrong (692 px against the
+    real 531 for one of these lines). This renders the line once, on black, with the caption
+    style and reads the ink box back.
+    """
+    from PIL import Image
+    tmp = Path(tempfile.mkdtemp(prefix='capmeasure-'))
+    probe = tmp / 'm.ass'
+    probe.write_text(
+        '[Script Info]\nScriptType: v4.00+\nPlayResX: %d\nPlayResY: 400\nWrapStyle: 2\n'
+        'ScaledBorderAndShadow: yes\n\n[V4+ Styles]\n'
+        'Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,'
+        'Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,'
+        'Alignment,MarginL,MarginR,MarginV,Encoding\n'
+        'Style: Cap,%s,%d,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1\n\n'
+        '[Events]\nFormat: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n'
+        'Dialogue: 0,0:00:00.00,0:00:10.00,Cap,,0,0,0,,%s\n'
+        % (OUT_W, FONT, CAP_SIZE, text), encoding='utf-8')
+    png = tmp / 'm.png'
+    run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s=%dx400' % OUT_W,
+         '-vf', 'ass=%s:fontsdir=%s' % (probe, fontsdir), '-frames:v', '1', str(png)])
+    bb = Image.open(png).convert('L').point(lambda v: 255 if v > 40 else 0).getbbox()
+    shutil.rmtree(tmp, ignore_errors=True)
+    if not bb:
+        return 0, 0
+    return bb[2] - bb[0], bb[3] - bb[1]
+
+
+def rounded_path(w, h, r):
+    """An ASS vector path for a rounded rectangle, corners approximated with six segments."""
+    r = min(r, w / 2.0, h / 2.0)
+    pts = []
+
+    def arc(cx, cy, a0, a1):
+        for i in range(7):
+            a = a0 + (a1 - a0) * i / 6.0
+            pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+
+    arc(r, r, math.pi, 1.5 * math.pi)
+    arc(w - r, r, 1.5 * math.pi, 2.0 * math.pi)
+    arc(w - r, h - r, 0.0, 0.5 * math.pi)
+    arc(r, h - r, 0.5 * math.pi, math.pi)
+    return 'm %.1f %.1f l ' % pts[0] + ' '.join('%.1f %.1f' % q for q in pts[1:])
+
+
+def ass(path, lines, credit, total, fontsdir):
     head = (
         '[Script Info]\nScriptType: v4.00+\nPlayResX: %d\nPlayResY: %d\nWrapStyle: 0\n'
         'ScaledBorderAndShadow: yes\nYCbCr Matrix: TV.709\n\n'
@@ -86,18 +140,27 @@ def ass(path, lines, credit, total):
         'Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,'
         'Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,'
         'Alignment,MarginL,MarginR,MarginV,Encoding\n'
-        'Style: Cap,%s,%d,&H00FFFFFF,&H00FFFFFF,&H60000000,&H64000000,-1,0,0,0,100,100,0,0,3,18,0,2,%d,%d,%d,1\n'
+        'Style: Cap,%s,%d,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,2,%d,%d,%d,1\n'
+        'Style: Plate,%s,%d,&H60000000,&H60000000,&H60000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1\n'
         'Style: Credit,%s,%d,&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,-1,0,0,0,100,100,0,0,1,4.0,1.5,8,40,40,%d,1\n\n'
         '[Events]\nFormat: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n'
         % (OUT_W, OUT_H, FONT, CAP_SIZE, CAP_MARGIN_L, CAP_MARGIN_R, CAP_MARGIN_V,
-           FONT, CREDIT_SIZE, CREDIT_MARGIN_V))
+           FONT, CAP_SIZE, FONT, CREDIT_SIZE, CREDIT_MARGIN_V))
     body = ['Dialogue: 0,%s,%s,Credit,,0,0,0,,%s' % (ass_time(0.0), ass_time(total), credit)]
     for i, ln in enumerate(lines):
         start = max(0.0, ln['start'] - 0.10)
         end = (lines[i + 1]['start'] - 0.15) if i + 1 < len(lines) else min(total - 0.05, ln['end'] + 0.45)
         if end <= start:
             end = start + 0.4
-        body.append('Dialogue: 0,%s,%s,Cap,,0,0,0,,%s' % (ass_time(start), ass_time(end), wrap2(ln['text'])))
+        wrapped = wrap2(ln['text'])
+        tw, th = measure(wrapped, fontsdir)
+        bw, bh = tw + 2 * CAP_PAD, th + 2 * CAP_PAD
+        x = (OUT_W - bw) / 2.0
+        y = OUT_H - CAP_BOTTOM - bh
+        body.append('Dialogue: 1,%s,%s,Plate,,0,0,0,,{\\an7\\pos(%d,%d)\\p1}%s'
+                    % (ass_time(start), ass_time(end), int(round(x)), int(round(y)),
+                       rounded_path(bw, bh, CAP_RADIUS)))
+        body.append('Dialogue: 2,%s,%s,Cap,,0,0,0,,%s' % (ass_time(start), ass_time(end), wrapped))
     Path(path).write_text(head + '\n'.join(body) + '\n', encoding='utf-8')
 
 
@@ -145,7 +208,7 @@ def main():
     tmp = Path(a.out).parent
     tmp.mkdir(parents=True, exist_ok=True)
     caps = tmp / 'captions.ass'
-    ass(caps, tl['lines'], picked['credit'], total)
+    ass(caps, tl['lines'], picked['credit'], total, a.fontsdir)
 
     frame = clip.get('frame') or {}
     chain = (crop_chain(w, h, frame.get('drop_bottom_px', 0), frame.get('crop_x', 0)) +
